@@ -15,14 +15,14 @@
     <meta property="og:title" content="{{ $event->title }}">
     <meta property="og:description" content="{{ $shareDesc }}">
     <meta property="og:url" content="{{ $shareUrl }}">
-    @if($event->cover_image)
-        <meta property="og:image" content="{{ $event->cover_image }}">
+    @if($event->shareCoverUrl())
+        <meta property="og:image" content="{{ $event->shareCoverUrl() }}">
     @endif
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ $event->title }}">
     <meta name="twitter:description" content="{{ $shareDesc }}">
-    @if($event->cover_image)
-        <meta name="twitter:image" content="{{ $event->cover_image }}">
+    @if($event->shareCoverUrl())
+        <meta name="twitter:image" content="{{ $event->shareCoverUrl() }}">
     @endif
 @endpush
 
@@ -42,15 +42,10 @@
 @endphp
 
 {{-- Full-bleed hero --}}
-@php
-    $desktopCover = $event->cover_image;
-    $mobileCover = $event->cover_image_mobile ?: $desktopCover;
-@endphp
 <div class="relative h-72 sm:h-96 bg-[#0a1220]">
     @include('partials.event-cover', [
         'event' => $event,
-        'desktopCover' => $desktopCover,
-        'mobileCover' => $mobileCover,
+        'coverContext' => 'details',
         'pictureClass' => 'absolute inset-0 block w-full h-full',
         'imgClass' => 'w-full h-full object-cover opacity-80',
         'lazy' => false,

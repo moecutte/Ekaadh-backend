@@ -71,82 +71,78 @@
                 </select>
             </div>
         </div>
-        <div class="grid sm:grid-cols-5 gap-2.5">
-            <div class="sm:col-span-3">
-                <label class="text-[11px] font-bold text-mute block mb-1">Description *</label>
-                <textarea name="description" rows="4" required class="w-full h-[148px] rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm outline-none focus:border-brand resize-none">{{ old('description', $event->description) }}</textarea>
+        <div>
+            <label class="text-[11px] font-bold text-mute block mb-1">Description *</label>
+            <textarea name="description" rows="4" required class="w-full h-[120px] rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm outline-none focus:border-brand resize-none">{{ old('description', $event->description) }}</textarea>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-2.5">
+            <div>
+                <label class="text-[11px] font-bold text-mute block mb-1">Details cover</label>
+                <input type="file" name="cover_image" x-ref="coverInput" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" @change="onFileSelect($event)">
+                <div class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="onDrop($event)" :class="dragOver && 'border-brand bg-brand/5'">
+                    <div x-show="previewUrl" x-cloak class="relative group h-full">
+                        <img :src="previewUrl" alt="Details cover preview" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                            <button type="button" @click="$refs.coverInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
+                        </div>
+                    </div>
+                    <button type="button" x-show="!previewUrl" @click="$refs.coverInput.click()" class="flex flex-col items-center justify-center w-full h-full px-3 text-center">
+                        <span class="text-sm font-semibold text-ink">Upload details cover</span>
+                        <span class="text-[11px] text-mute mt-0.5">Event page hero · PNG, JPG, WEBP · max 5 MB</span>
+                    </button>
+                </div>
+                <p x-show="uploadError && uploadErrorTarget === 'cover'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
             </div>
-            <div class="sm:col-span-2 space-y-2.5">
-                <div>
-                    <label class="text-[11px] font-bold text-mute block mb-1">Cover image</label>
-                    <input
-                        type="file"
-                        name="cover_image"
-                        x-ref="coverInput"
-                        accept="image/png,image/jpeg,image/jpg,image/webp"
-                        class="hidden"
-                        @change="onFileSelect($event)"
-                    >
-                    <div
-                        class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors"
-                        @dragover.prevent="dragOver = true"
-                        @dragleave.prevent="dragOver = false"
-                        @drop.prevent="onDrop($event)"
-                        :class="dragOver && 'border-brand bg-brand/5'"
-                    >
-                        <div x-show="previewUrl" x-cloak class="relative group h-full">
-                            <img :src="previewUrl" alt="Cover preview" class="w-full h-full object-cover">
-                            <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                <button type="button" @click="$refs.coverInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
-                            </div>
+            <div>
+                <label class="text-[11px] font-bold text-mute block mb-1">Mobile details cover</label>
+                <input type="file" name="cover_image_mobile" x-ref="coverMobileInput" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" @change="onMobileFileSelect($event)">
+                <div class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors" @dragover.prevent="mobileDragOver = true" @dragleave.prevent="mobileDragOver = false" @drop.prevent="onMobileDrop($event)" :class="mobileDragOver && 'border-brand bg-brand/5'">
+                    <div x-show="previewUrlMobile" x-cloak class="relative group h-full">
+                        <img :src="previewUrlMobile" alt="Mobile details cover preview" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                            <button type="button" @click="$refs.coverMobileInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
                         </div>
-                        <button
-                            type="button"
-                            x-show="!previewUrl"
-                            @click="$refs.coverInput.click()"
-                            class="flex flex-col items-center justify-center w-full h-full px-3 text-center"
-                        >
-                            <span class="text-sm font-semibold text-ink">Upload cover</span>
-                            <span class="text-[11px] text-mute mt-0.5">Desktop · PNG, JPG, WEBP · max 5 MB</span>
-                        </button>
                     </div>
-                    <p x-show="uploadError && uploadErrorTarget === 'cover'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
+                    <button type="button" x-show="!previewUrlMobile" @click="$refs.coverMobileInput.click()" class="flex flex-col items-center justify-center w-full h-full px-3 text-center">
+                        <span class="text-sm font-semibold text-ink">Upload mobile details cover</span>
+                        <span class="text-[11px] text-mute mt-0.5">Phone event page · optional</span>
+                    </button>
                 </div>
-                <div>
-                    <label class="text-[11px] font-bold text-mute block mb-1">Mobile cover</label>
-                    <input
-                        type="file"
-                        name="cover_image_mobile"
-                        x-ref="coverMobileInput"
-                        accept="image/png,image/jpeg,image/jpg,image/webp"
-                        class="hidden"
-                        @change="onMobileFileSelect($event)"
-                    >
-                    <div
-                        class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors"
-                        @dragover.prevent="mobileDragOver = true"
-                        @dragleave.prevent="mobileDragOver = false"
-                        @drop.prevent="onMobileDrop($event)"
-                        :class="mobileDragOver && 'border-brand bg-brand/5'"
-                    >
-                        <div x-show="previewUrlMobile" x-cloak class="relative group h-full">
-                            <img :src="previewUrlMobile" alt="Mobile cover preview" class="w-full h-full object-cover">
-                            <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                <button type="button" @click="$refs.coverMobileInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
-                            </div>
+                <p x-show="uploadError && uploadErrorTarget === 'cover_mobile'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
+            </div>
+            <div>
+                <label class="text-[11px] font-bold text-mute block mb-1">Card image</label>
+                <input type="file" name="card_image" x-ref="cardInput" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" @change="onCardFileSelect($event)">
+                <div class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors" @dragover.prevent="cardDragOver = true" @dragleave.prevent="cardDragOver = false" @drop.prevent="onCardDrop($event)" :class="cardDragOver && 'border-brand bg-brand/5'">
+                    <div x-show="previewUrlCard" x-cloak class="relative group h-full">
+                        <img :src="previewUrlCard" alt="Card image preview" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                            <button type="button" @click="$refs.cardInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
                         </div>
-                        <button
-                            type="button"
-                            x-show="!previewUrlMobile"
-                            @click="$refs.coverMobileInput.click()"
-                            class="flex flex-col items-center justify-center w-full h-full px-3 text-center"
-                        >
-                            <span class="text-sm font-semibold text-ink">Upload mobile cover</span>
-                            <span class="text-[11px] text-mute mt-0.5">Phone app &amp; mobile web · optional</span>
-                        </button>
                     </div>
-                    <p x-show="uploadError && uploadErrorTarget === 'cover_mobile'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
+                    <button type="button" x-show="!previewUrlCard" @click="$refs.cardInput.click()" class="flex flex-col items-center justify-center w-full h-full px-3 text-center">
+                        <span class="text-sm font-semibold text-ink">Upload card image</span>
+                        <span class="text-[11px] text-mute mt-0.5">Home, browse, you may also like · optional</span>
+                    </button>
                 </div>
+                <p x-show="uploadError && uploadErrorTarget === 'card'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
+            </div>
+            <div>
+                <label class="text-[11px] font-bold text-mute block mb-1">Share / invitation link cover</label>
+                <input type="file" name="share_image" x-ref="shareInput" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" @change="onShareFileSelect($event)">
+                <div class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors" @dragover.prevent="shareDragOver = true" @dragleave.prevent="shareDragOver = false" @drop.prevent="onShareDrop($event)" :class="shareDragOver && 'border-brand bg-brand/5'">
+                    <div x-show="previewUrlShare" x-cloak class="relative group h-full">
+                        <img :src="previewUrlShare" alt="Share cover preview" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                            <button type="button" @click="$refs.shareInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
+                        </div>
+                    </div>
+                    <button type="button" x-show="!previewUrlShare" @click="$refs.shareInput.click()" class="flex flex-col items-center justify-center w-full h-full px-3 text-center">
+                        <span class="text-sm font-semibold text-ink">Upload share cover</span>
+                        <span class="text-[11px] text-mute mt-0.5">WhatsApp and link previews · optional</span>
+                    </button>
+                </div>
+                <p x-show="uploadError && uploadErrorTarget === 'share'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
             </div>
         </div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -373,9 +369,13 @@ function eventForm() {
         rows: @json(old('tickets', $ticketTypes->values())),
         previewUrl: @json($event->cover_image),
         previewUrlMobile: @json($event->cover_image_mobile),
+        previewUrlCard: @json($event->card_image),
+        previewUrlShare: @json($event->share_image),
         fileName: '',
         dragOver: false,
         mobileDragOver: false,
+        cardDragOver: false,
+        shareDragOver: false,
         pricingType: @json(old('pricing_type', $event->pricing_type ?: 'paid')),
         pricingLocked: @json((bool) $pricingLocked),
         inviteRows: @json($pendingInvites ?: []),
@@ -424,6 +424,18 @@ function eventForm() {
             if (this.fileTooLarge(coverMobile, this.maxCoverMb)) {
                 e.preventDefault();
                 this.setUploadError('Mobile cover is too large (' + this.sizeLabel(coverMobile) + '). Please use a photo under 5 MB.', 'cover_mobile');
+                return;
+            }
+            const card = this.$refs.cardInput?.files?.[0];
+            if (this.fileTooLarge(card, this.maxCoverMb)) {
+                e.preventDefault();
+                this.setUploadError('Card image is too large (' + this.sizeLabel(card) + '). Please use a photo under 5 MB.', 'card');
+                return;
+            }
+            const share = this.$refs.shareInput?.files?.[0];
+            if (this.fileTooLarge(share, this.maxCoverMb)) {
+                e.preventDefault();
+                this.setUploadError('Share cover is too large (' + this.sizeLabel(share) + '). Please use a photo under 5 MB.', 'share');
                 return;
             }
             const speakerInputs = this.$el.querySelectorAll('input[type="file"][name*="[photo]"]');
@@ -571,6 +583,68 @@ function eventForm() {
                 URL.revokeObjectURL(this.previewUrlMobile);
             }
             this.previewUrlMobile = URL.createObjectURL(file);
+        },
+        onCardFileSelect(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            if (this.fileTooLarge(file, this.maxCoverMb)) {
+                e.target.value = '';
+                this.setUploadError('Card image is too large (' + this.sizeLabel(file) + '). Please use a photo under 5 MB.', 'card');
+                return;
+            }
+            this.clearUploadError();
+            this.setCardPreview(file);
+        },
+        onCardDrop(e) {
+            this.cardDragOver = false;
+            const file = e.dataTransfer.files && e.dataTransfer.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            if (this.fileTooLarge(file, this.maxCoverMb)) {
+                this.setUploadError('Card image is too large (' + this.sizeLabel(file) + '). Please use a photo under 5 MB.', 'card');
+                return;
+            }
+            this.clearUploadError();
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            this.$refs.cardInput.files = dt.files;
+            this.setCardPreview(file);
+        },
+        setCardPreview(file) {
+            if (this.previewUrlCard && this.previewUrlCard.startsWith('blob:')) {
+                URL.revokeObjectURL(this.previewUrlCard);
+            }
+            this.previewUrlCard = URL.createObjectURL(file);
+        },
+        onShareFileSelect(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            if (this.fileTooLarge(file, this.maxCoverMb)) {
+                e.target.value = '';
+                this.setUploadError('Share cover is too large (' + this.sizeLabel(file) + '). Please use a photo under 5 MB.', 'share');
+                return;
+            }
+            this.clearUploadError();
+            this.setSharePreview(file);
+        },
+        onShareDrop(e) {
+            this.shareDragOver = false;
+            const file = e.dataTransfer.files && e.dataTransfer.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            if (this.fileTooLarge(file, this.maxCoverMb)) {
+                this.setUploadError('Share cover is too large (' + this.sizeLabel(file) + '). Please use a photo under 5 MB.', 'share');
+                return;
+            }
+            this.clearUploadError();
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            this.$refs.shareInput.files = dt.files;
+            this.setSharePreview(file);
+        },
+        setSharePreview(file) {
+            if (this.previewUrlShare && this.previewUrlShare.startsWith('blob:')) {
+                URL.revokeObjectURL(this.previewUrlShare);
+            }
+            this.previewUrlShare = URL.createObjectURL(file);
         },
     }
 }

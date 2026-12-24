@@ -160,6 +160,8 @@ class EventController extends Controller
             'event_time' => $data['event_time'],
             'cover_image' => $this->storeCoverImage($request->file('cover_image')),
             'cover_image_mobile' => $this->storeCoverImage($request->file('cover_image_mobile')),
+            'card_image' => $this->storeCoverImage($request->file('card_image')),
+            'share_image' => $this->storeCoverImage($request->file('share_image')),
             'is_featured' => false,
             'is_private' => false,
             'pricing_type' => $pricingType,
@@ -225,17 +227,10 @@ class EventController extends Controller
             $status = $this->resolvePublishStatus($profile, true);
         }
 
-        $coverImage = $event->getRawOriginal('cover_image');
-        if ($request->hasFile('cover_image')) {
-            $this->deleteLocalCoverImage($coverImage);
-            $coverImage = $this->storeCoverImage($request->file('cover_image'));
-        }
-
-        $coverImageMobile = $event->getRawOriginal('cover_image_mobile');
-        if ($request->hasFile('cover_image_mobile')) {
-            $this->deleteLocalCoverImage($coverImageMobile);
-            $coverImageMobile = $this->storeCoverImage($request->file('cover_image_mobile'));
-        }
+        $coverImage = $this->replaceCoverImage($event, $request, 'cover_image');
+        $coverImageMobile = $this->replaceCoverImage($event, $request, 'cover_image_mobile');
+        $cardImage = $this->replaceCoverImage($event, $request, 'card_image');
+        $shareImage = $this->replaceCoverImage($event, $request, 'share_image');
 
         $event->update([
             'title' => $data['title'],
@@ -248,6 +243,8 @@ class EventController extends Controller
             'event_time' => $data['event_time'],
             'cover_image' => $coverImage,
             'cover_image_mobile' => $coverImageMobile,
+            'card_image' => $cardImage,
+            'share_image' => $shareImage,
             'is_private' => false,
             'pricing_type' => $pricingType,
             'package_id' => null,
@@ -566,6 +563,8 @@ class EventController extends Controller
             'event_time' => ['required'],
             'cover_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
             'cover_image_mobile' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'card_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'share_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
         ]);
     }
 
@@ -774,6 +773,18 @@ class EventController extends Controller
         $filename = Str::uuid()->toString().'.'.$file->getClientOriginalExtension();
 
         return PublicUpload::store($file, 'images/events', $filename);
+    }
+
+    private function replaceCoverImage(Event $event, Request $request, string $field): ?string
+    {
+        $current = $event->getRawOriginal($field);
+        if (! $request->hasFile($field)) {
+            return $current;
+        }
+
+        $this->deleteLocalCoverImage($current);
+
+        return $this->storeCoverImage($request->file($field));
     }
 
     private function deleteLocalCoverImage(?string $path): void
