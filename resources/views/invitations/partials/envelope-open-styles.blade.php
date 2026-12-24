@@ -15,24 +15,23 @@
     overflow: hidden;
     border-radius: 6px 6px 14px 14px;
     box-shadow: 0 22px 50px -18px rgb(0 0 0 / .45);
-    transition: max-height 1.15s var(--env-ease) .35s, box-shadow .6s ease;
+    transition: max-height .9s ease .55s, box-shadow .6s ease .5s, background-color .45s ease .55s;
 }
 .inv-env.is-open .inv-env-shell {
     max-height: 920px;
-    overflow: visible;
     /* The revealed ticket owns its silhouette, including any rounded corners. */
     background-color: transparent;
     box-shadow: none;
 }
-.inv-env.is-done .inv-env-shell { max-height: none; }
+.inv-env.is-done .inv-env-shell { max-height: none; overflow: visible; }
 .inv-env-flap {
     position: absolute;
     top: 0; left: 0; right: 0;
-    height: 46%;
+    height: min(46%, 147px);
     z-index: 30;
     transform-origin: top center;
-    transform: rotateX(0deg);
-    transition: transform .95s var(--env-ease);
+    transform: perspective(850px) rotateX(0deg);
+    transition: transform .8s ease-in-out .12s;
     pointer-events: none;
 }
 .inv-env-flap-face {
@@ -42,8 +41,7 @@
     box-shadow: 0 8px 18px rgb(0 0 0 / .18);
 }
 .inv-env.is-open .inv-env-flap {
-    transform: rotateX(-172deg);
-    z-index: 4;
+    transform: perspective(850px) rotateX(-172deg);
 }
 .inv-env-seal {
     position: absolute;
@@ -104,11 +102,13 @@
 .inv-env-letter {
     position: relative;
     z-index: 10;
-    transform: translateY(38%);
+    opacity: 0;
+    transform: translateY(160px);
     filter: brightness(.96);
-    transition: transform 1.05s var(--env-ease) .4s, filter .6s ease .4s;
+    transition: opacity .3s ease .43s, transform .9s var(--env-ease) .53s, filter .6s ease .4s;
 }
 .inv-env.is-open .inv-env-letter {
+    opacity: 1;
     transform: translateY(0);
     filter: none;
 }
@@ -153,17 +153,34 @@
     .inv-env-cta > span:nth-child(2) { font-size: 16px; line-height: 1.25; }
 }
 .inv-env.is-open ~ .inv-env-replay { display: block; }
+.inv-env:not(.is-open) .inv-env-shell,
+.inv-env:not(.is-open) .inv-env-shell > * { transition: none; }
 @keyframes inv-env-pulse {
     0%, 100% { transform: translateY(0); opacity: 1; }
     50% { transform: translateY(-4px); opacity: .85; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .inv-env-shell, .inv-env-flap, .inv-env-letter, .inv-env-front, .inv-env-seal, .inv-env-cta {
-        transition: none !important;
-        animation: none !important;
+    /* Unseal in stages without a 3D flip or sliding the whole ticket. */
+    .inv-env-cta { animation: none; }
+    .inv-env-shell { background: transparent; transition: none; }
+    .inv-env-shell::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto;
+        height: 320px;
+        background: var(--env-paper);
     }
-    /* Keep the closed envelope and its button. Only skip the motion. */
+    .inv-env.is-open .inv-env-shell::before { opacity: 0; transition: opacity .35s ease .2s; }
     .inv-env.is-open .inv-env-shell { max-height: none; }
+    .inv-env-seal, .inv-env.is-open .inv-env-seal { transform: none; transition: opacity .18s ease; }
+    .inv-env-flap, .inv-env.is-open .inv-env-flap { transform: none; transition: opacity .25s ease .1s; }
+    .inv-env.is-open .inv-env-flap { opacity: 0; }
+    .inv-env.is-open .inv-env-flap-face {
+        clip-path: polygon(0 0, 100% 0, 50% 0);
+        transition: clip-path .28s ease .08s;
+    }
+    .inv-env-front { inset: 115px 0 auto; height: 205px; transition: opacity .3s ease .3s; }
+    .inv-env-letter, .inv-env.is-open .inv-env-letter { transform: none; transition: opacity .4s ease .2s; }
 }
 </style>
 <script>
@@ -187,11 +204,8 @@ document.addEventListener('click', function (e) {
     e.preventDefault();
     e.stopPropagation();
     env.classList.add('is-open');
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        env.classList.add('is-done');
-    } else {
-        env.openTimer = window.setTimeout(function () { env.classList.add('is-done'); }, 1500);
-    }
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    env.openTimer = window.setTimeout(function () { env.classList.add('is-done'); }, reduced ? 650 : 1500);
 }, true);
 document.addEventListener('mousedown', function (e) {
     const hit = e.target.closest('.inv-env-hit, .js-open-envelope');
