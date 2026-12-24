@@ -55,8 +55,8 @@
 @endonce
 <article class="ek-pass invitation-design-card{{ $compact ? ' ep-small' : '' }}">
     <div class="ep-hero">
-        @if($event?->cover_image)
-            <span class="ep-cover" aria-hidden="true" style="background-image:url({{ json_encode($event->cover_image, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_QUOT) }})"></span>
+        @if($event?->invitationCoverUrl())
+            <span class="ep-cover" aria-hidden="true" style="background-image:url({{ json_encode($event->invitationCoverUrl(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_QUOT) }})"></span>
         @endif
         <div class="ep-shade"></div>
         <svg class="ep-lines" viewBox="0 0 420 200" preserveAspectRatio="none" fill="none" aria-hidden="true">

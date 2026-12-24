@@ -33,6 +33,7 @@ class EventResource extends JsonResource
             'cover_image_mobile' => $this->cover_image_mobile,
             'card_image' => $this->cardCoverUrl(),
             'share_image' => $this->shareCoverUrl(),
+            'invitation_image' => $this->invitationCoverUrl(),
             'is_featured' => (bool) $this->is_featured,
             'is_private' => (bool) $this->is_private,
             'is_free' => $this->isFreeEvent(),
