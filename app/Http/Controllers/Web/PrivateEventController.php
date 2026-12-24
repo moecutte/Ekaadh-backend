@@ -81,6 +81,7 @@ class PrivateEventController extends Controller
         }
 
         $preview = InvitationPreview::make($design, $fields, [
+            'velvet_has_photo' => $request->boolean('velvet_has_photo'),
             'event_date' => $request->input('event_date'),
             'event_time' => $request->input('event_time'),
             'venue' => $request->input('venue'),
@@ -118,6 +119,9 @@ class PrivateEventController extends Controller
             'event_time' => ['nullable', 'date_format:H:i'],
             'private_event_category_id' => ['required', 'integer', Rule::in($categoryIds)],
             'cover_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'velvet_revision' => ['nullable', 'string', 'size:64'],
+            'velvet_has_photo' => ['nullable', 'boolean'],
+            'velvet_photo' => ['nullable', 'file', 'mimes:jpg,jpeg', 'max:1024'],
         ]);
 
         $data['cover_image'] = $this->storeCoverImage($request->file('cover_image'));
@@ -177,6 +181,7 @@ class PrivateEventController extends Controller
                     is_array($event->invitation_field_values) ? $event->invitation_field_values : [],
                     [
                         'event_date' => $event->event_date?->format('Y-m-d'),
+                        'saved_velvet' => \App\Support\VelvetGold::stored($event),
                         'event_time' => $event->event_time ? substr((string) $event->event_time, 0, 5) : null,
                         'venue' => $event->venue,
                         'address' => $event->address,

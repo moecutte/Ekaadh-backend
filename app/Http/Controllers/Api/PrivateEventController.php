@@ -65,6 +65,7 @@ class PrivateEventController extends Controller
         }
 
         $preview = InvitationPreview::make($design, $fields, [
+            'velvet_has_photo' => $request->boolean('velvet_has_photo'),
             'event_date' => $request->input('event_date'),
             'event_time' => $request->input('event_time'),
             'venue' => $request->input('venue'),
@@ -112,6 +113,9 @@ class PrivateEventController extends Controller
             'invitation_design_id' => ['required', 'integer', 'exists:invitation_designs,id'],
             'invitation_field_values' => ['nullable', 'array'],
             'invitation_field_values.*' => ['nullable', 'string', 'max:500'],
+            'velvet_revision' => ['nullable', 'string', 'size:64'],
+            'velvet_has_photo' => ['nullable', 'boolean'],
+            'velvet_photo' => ['nullable', 'string', 'max:1400000'],
             'event_date' => ['nullable', 'date'],
             'event_time' => ['nullable', 'date_format:H:i'],
             'private_event_category_id' => ['required', 'integer', Rule::in($categoryIds)],
@@ -153,9 +157,14 @@ class PrivateEventController extends Controller
             'pendingPrivateOrder.payment',
         ]);
 
-        return response()->json([
-            'data' => new PrivateEventResource($event),
-        ]);
+        $payload = (new PrivateEventResource($event))->resolve(request());
+        if ($snapshot = \App\Support\VelvetGold::stored($event)) {
+            $payload['velvet_preview'] = view('invitations.velvet-preview', [
+                'velvet' => $snapshot, 'event' => $event, 'guest' => '',
+            ])->render();
+        }
+
+        return response()->json(['data' => $payload])->header('Cache-Control', 'private, no-store');
     }
 
     public function pay(Request $request, Event $event): JsonResponse

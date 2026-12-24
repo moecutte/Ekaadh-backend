@@ -20,6 +20,11 @@ class InvitationPreview
     {
         $design->loadMissing('fields');
         $catalog = $design->toCatalogArray();
+        if (array_key_exists('saved_velvet', $meta)) {
+            $catalog['velvet'] = $meta['saved_velvet'];
+        } elseif (VelvetGold::supports($design)) {
+            $catalog['velvet'] = VelvetGold::preview($design, $meta['velvet_has_photo'] ?? false);
+        }
 
         foreach ($design->fields as $field) {
             $key = (string) $field->field_key;

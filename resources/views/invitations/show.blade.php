@@ -96,7 +96,7 @@
         ])
 
         <p class="text-center text-xs mb-6" style="color: {{ $design['muted'] }};">
-            {{ $design['footer_line'] }}
+            {{ !empty($design['velvet']) ? __('velvet.guest_hint') : $design['footer_line'] }}
         </p>
 
         @if($activeTickets->isNotEmpty())
@@ -109,8 +109,15 @@
                             <p class="text-xs font-mono mt-0.5" style="color: {{ $design['muted'] }};">{{ $ticket->ticket_code }}</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
-                            <a href="{{ $ticket->ticket_url }}" class="inline-flex text-xs font-bold px-3 py-1.5 rounded-lg text-white"
-                               style="background: {{ $design['accent'] }};">{{ __('ui.open_full_ticket') }}</a>
+                            @if(!empty($design['velvet']) && $ticket->status === 'valid')
+                                <a href="{{ route('invitations.ticket', [$invitation->token, $ticket->ticket_code]) }}" class="inline-flex text-xs font-bold px-3 py-1.5 rounded-lg text-white" style="background:#063b30">{{ __('ui.open_full_ticket') }}</a>
+                                <a href="{{ route('invitations.pdf', [$invitation->token, $ticket->ticket_code]) }}" class="inline-flex text-xs font-bold px-3 py-1.5 rounded-lg" style="background:#edc367;color:#03241b">{{ __('velvet.download') }}</a>
+                            @elseif(empty($design['velvet']))
+                                <a href="{{ $ticket->ticket_url }}" class="inline-flex text-xs font-bold px-3 py-1.5 rounded-lg text-white"
+                                   style="background: {{ $design['accent'] }};">{{ __('ui.open_full_ticket') }}</a>
+                            @else
+                                <span class="text-xs">{{ __('ui.no_active_tickets') }}</span>
+                            @endif
                         </div>
                     </div>
                 @endforeach

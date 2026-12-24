@@ -9,6 +9,8 @@
 }
 .inv-env-shell {
     position: relative;
+    container-type: inline-size;
+    background-color: var(--env-paper);
     max-height: 320px;
     overflow: hidden;
     border-radius: 6px 6px 14px 14px;
@@ -18,8 +20,11 @@
 .inv-env.is-open .inv-env-shell {
     max-height: 920px;
     overflow: visible;
-    box-shadow: 0 18px 40px -20px rgb(0 0 0 / .28);
+    /* The revealed ticket owns its silhouette, including any rounded corners. */
+    background-color: transparent;
+    box-shadow: none;
 }
+.inv-env.is-done .inv-env-shell { max-height: none; }
 .inv-env-flap {
     position: absolute;
     top: 0; left: 0; right: 0;
@@ -43,7 +48,7 @@
 .inv-env-seal {
     position: absolute;
     left: 50%;
-    top: 42%;
+    top: calc(46% - 36px);
     width: 72px;
     height: 72px;
     margin-left: -36px;
@@ -95,6 +100,7 @@
     transition: opacity .55s ease .75s;
 }
 .inv-env.is-open .inv-env-front { opacity: 0; }
+.inv-env:not(.is-open) .inv-env-letter { visibility: hidden; }
 .inv-env-letter {
     position: relative;
     z-index: 10;
@@ -109,6 +115,9 @@
 .inv-env-hit {
     position: absolute;
     inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: manipulation;
     z-index: 80;
     display: flex;
     flex-direction: column;
@@ -133,10 +142,16 @@
 }
 .inv-env-cta {
     pointer-events: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     text-align: center;
     animation: inv-env-pulse 2.2s ease-in-out infinite;
 }
 .inv-env-replay { display: none; }
+@container (max-width: 380px) {
+    .inv-env-seal { top: 31%; }
+    .inv-env-cta > span:nth-child(2) { font-size: 16px; line-height: 1.25; }
+}
 .inv-env.is-open ~ .inv-env-replay { display: block; }
 @keyframes inv-env-pulse {
     0%, 100% { transform: translateY(0); opacity: 1; }
@@ -147,9 +162,8 @@
         transition: none !important;
         animation: none !important;
     }
-    .inv-env .inv-env-shell { max-height: none; overflow: visible; }
-    .inv-env .inv-env-flap, .inv-env .inv-env-front, .inv-env .inv-env-hit, .inv-env .inv-env-seal { display: none !important; }
-    .inv-env .inv-env-letter { transform: none; filter: none; }
+    /* Keep the closed envelope and its button. Only skip the motion. */
+    .inv-env.is-open .inv-env-shell { max-height: none; }
 }
 </style>
 <script>
@@ -159,6 +173,7 @@ document.addEventListener('click', function (e) {
         const stage = replay.closest('.inv-env-stage') || replay.closest('.relative');
         const env = stage ? stage.querySelector('.inv-env') : e.target.closest('.inv-env');
         if (env) {
+            window.clearTimeout(env.openTimer);
             env.classList.remove('is-open', 'is-done');
         }
         e.preventDefault();
@@ -172,7 +187,11 @@ document.addEventListener('click', function (e) {
     e.preventDefault();
     e.stopPropagation();
     env.classList.add('is-open');
-    window.setTimeout(function () { env.classList.add('is-done'); }, 1400);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        env.classList.add('is-done');
+    } else {
+        env.openTimer = window.setTimeout(function () { env.classList.add('is-done'); }, 1500);
+    }
 }, true);
 document.addEventListener('mousedown', function (e) {
     const hit = e.target.closest('.inv-env-hit, .js-open-envelope');

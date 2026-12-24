@@ -334,6 +334,8 @@ return [
     'back_to_home' => 'Ku noqo Hoyga',
     'your_tickets' => 'Tigidhadaada',
     'ticket_type' => 'Nooca Tigidhka',
+    'ticket_holder' => 'Qofka tigidhka leh',
+    'admit_one_scan' => 'Hal qof · Ka sawir albaabka',
     'ticket_number' => 'Tigidh #',
     'payment_failed' => 'Bixinta Waa Fashilantay',
     'payment_failed_desc' => 'Waan awoodi waynay inaan bixintaada fulinno. Fadlan isku day mar kale.',

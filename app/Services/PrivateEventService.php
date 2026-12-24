@@ -12,6 +12,7 @@ use App\Models\TicketType;
 use App\Models\User;
 use App\Support\Phone;
 use App\Support\TicketDesigns;
+use App\Support\VelvetGold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -208,7 +209,9 @@ class PrivateEventService
         $couple1 = trim((string) ($normalizedValues['couple_name_1'] ?? ''));
         $couple2 = trim((string) ($normalizedValues['couple_name_2'] ?? ''));
 
-        return DB::transaction(function () use ($customer, $data, $qty, $unit, $label, $designSlug, $category, $title, $couple1, $couple2, $invitationDesign, $normalizedValues, $venue, $eventDate, $eventTime) {
+        $snapshot = VelvetGold::snapshot($invitationDesign, $data);
+        unset($data['velvet_photo']);
+        return VelvetGold::checkout($snapshot, $normalizedValues, function (array $normalizedValues) use ($customer, $data, $qty, $unit, $label, $designSlug, $category, $title, $couple1, $couple2, $invitationDesign, $venue, $eventDate, $eventTime) {
             $event = Event::query()->create([
                 'organizer_id' => null,
                 'owner_user_id' => $customer->id,

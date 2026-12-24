@@ -9,7 +9,9 @@ use App\Services\InvitationService;
 use App\Services\TicketQrService;
 use App\Support\InvitationDateFields;
 use App\Support\TicketDesigns;
-use Illuminate\View\View;
+use App\Support\VelvetGold;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Response;
 
 class InvitationController extends Controller
 {
@@ -18,7 +20,7 @@ class InvitationController extends Controller
         private InvitationService $invitations,
     ) {}
 
-    public function show(string $token): View
+    public function show(string $token): Response
     {
         $invitation = EventInvitation::query()
             ->with([
@@ -43,6 +45,14 @@ class InvitationController extends Controller
         });
 
         $design = TicketDesigns::resolveForEvent($event);
+        if ($invitation->isActive()) {
+            $design['velvet'] = VelvetGold::stored($event);
+            if ($layout = $design['velvet']['layout'] ?? null) {
+                $design['header_from'] = $layout['background'];
+                $design['header_to'] = $layout['accent'];
+                $design['badge'] = $layout['heading'];
+            }
+        }
         $design['field_values'] = InvitationDateFields::applyToValues(
             $design['fields'] ?? [],
             $event?->invitation_field_values ?? ($design['field_values'] ?? []),
@@ -50,11 +60,43 @@ class InvitationController extends Controller
             $event?->event_time,
         );
 
-        return view('invitations.show', [
+        return response()->view('invitations.show', [
             'invitation' => $invitation->fresh(['tickets']),
             'tickets' => $tickets,
             'event' => $event,
             'design' => $design,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function guestTicket(string $token, string $code): array
+    {
+        $invitation = EventInvitation::where('token', $token)->where('status', 'active')->firstOrFail();
+        $ticket = $invitation->tickets()
+            ->where('event_id', $invitation->event_id)
+            ->where('ticket_code', $code)
+            ->where('status', 'valid')
+            ->whereHas('orderItem.order', fn ($order) => $order->whereKey($invitation->order_id)->where('status', 'paid'))
+            ->firstOrFail();
+        $event = $invitation->event;
+        $velvet = VelvetGold::stored($event);
+        abort_unless($velvet && $event->status === 'published', 404);
+        $qrDataUri = $this->qr->pngDataUri($ticket->ticket_code, 480);
+
+        return compact('event', 'ticket', 'velvet', 'token', 'qrDataUri');
+    }
+
+    public function ticket(string $token, string $code): Response
+    {
+        return response()->view('tickets.velvet', $this->guestTicket($token, $code))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function pdf(string $token, string $code): Response
+    {
+        $data = $this->guestTicket($token, $code);
+        $pdf = Pdf::loadView('tickets.velvet-pdf', $data)->setPaper([0, 0, 420, 816], 'portrait');
+
+        return $pdf->download('Ekaadh-'.$data['ticket']->ticket_code.'.pdf')
+            ->header('Cache-Control', 'private, no-store');
     }
 }
