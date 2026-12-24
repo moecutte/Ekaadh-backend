@@ -5,6 +5,7 @@ use App\Http\Controllers\Web\Admin\CategoryController as AdminCategoryController
 use App\Http\Controllers\Web\Admin\CityController as AdminCityController;
 use App\Http\Controllers\Web\Admin\InvitationDesignController as AdminInvitationDesignController;
 use App\Http\Controllers\Web\Admin\CustomerController as AdminCustomerController;
+use App\Http\Controllers\Web\Admin\StaffController as AdminStaffController;
 use App\Http\Controllers\Web\Admin\InviteeController as AdminInviteeController;
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Web\Admin\EventController as AdminEventController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\Web\Organizer\EventController as OrganizerEventControll
 use App\Http\Controllers\Web\Organizer\EventInvitationController as OrganizerEventInvitationController;
 use App\Http\Controllers\Web\Organizer\NotificationController as OrganizerNotificationController;
 use App\Http\Controllers\Web\Organizer\ProfileController as OrganizerProfileController;
+use App\Http\Controllers\Web\Organizer\StaffController as OrganizerStaffController;
 use App\Http\Controllers\Web\OrganizerLandingController;
 use App\Http\Controllers\Web\CreateTicketLandingController;
 use App\Http\Controllers\Web\AccountDeletionController;
@@ -134,6 +136,12 @@ Route::prefix('organizer')->name('organizer.')->group(function () {
         Route::post('/application', [OrganizerApplicationController::class, 'update'])->name('application.update');
 
         Route::middleware('organizer.approved')->group(function () {
+            Route::get('/staff', [OrganizerStaffController::class, 'index'])->name('staff.index');
+            Route::post('/staff', [OrganizerStaffController::class, 'store'])->name('staff.store');
+            Route::put('/staff/{user}', [OrganizerStaffController::class, 'update'])->name('staff.update');
+            Route::post('/staff/{user}/toggle', [OrganizerStaffController::class, 'toggle'])->name('staff.toggle');
+            Route::delete('/staff/{user}', [OrganizerStaffController::class, 'destroy'])->name('staff.destroy');
+
             Route::get('/events', [OrganizerEventController::class, 'index'])->name('events.index');
             Route::get('/events/create', [OrganizerEventController::class, 'create'])->name('events.create');
             Route::post('/events', [OrganizerEventController::class, 'store'])->name('events.store');
@@ -183,6 +191,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('/customers', [AdminCustomerController::class, 'index'])->name('customers.index');
         Route::delete('/customers/{user}', [AdminCustomerController::class, 'destroy'])->name('customers.destroy');
+        Route::get('/staff', [AdminStaffController::class, 'index'])->name('staff.index');
+        Route::post('/staff', [AdminStaffController::class, 'store'])->name('staff.store');
+        Route::put('/staff/{user}', [AdminStaffController::class, 'update'])->name('staff.update');
+        Route::post('/staff/{user}/toggle', [AdminStaffController::class, 'toggle'])->name('staff.toggle');
+        Route::delete('/staff/{user}', [AdminStaffController::class, 'destroy'])->name('staff.destroy');
         Route::get('/invitees', [AdminInviteeController::class, 'index'])->name('invitees.index');
 
         Route::get('/events', [AdminEventController::class, 'index'])->name('events.index');

@@ -14,9 +14,12 @@ class CheckInController extends Controller
 {
     public function events(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         // Public + private published events (so staff can check in invitation guests).
         $events = Event::query()
             ->published()
+            ->when($user?->isStaff(), fn ($q) => $q->whereHas('staff', fn ($staff) => $staff->where('users.id', $user->id)))
             ->withCount([
                 'tickets as tickets_total' => fn ($q) => $q->whereIn('status', ['valid', 'used']),
                 'tickets as tickets_checked_in' => fn ($q) => $q->where('status', 'used'),
@@ -53,6 +56,9 @@ class CheckInController extends Controller
             'manual' => ['sometimes', 'boolean'],
         ]);
 
+        $event = Event::query()->findOrFail((int) $data['event_id']);
+        abort_unless($request->user()->canCheckInEvent($event), 403, 'You are not assigned to this event.');
+
         $outcome = $checkIn->scan(
             $data['payload'],
             $request->user(),
@@ -75,9 +81,10 @@ class CheckInController extends Controller
         ], $status);
     }
 
-    public function stats(Event $event): JsonResponse
+    public function stats(Request $request, Event $event): JsonResponse
     {
         abort_unless($event->status === 'published', 404);
+        abort_unless($request->user()->canCheckInEvent($event), 403, 'You are not assigned to this event.');
 
         $total = Ticket::query()
             ->where('event_id', $event->id)
