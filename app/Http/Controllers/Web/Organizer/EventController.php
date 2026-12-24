@@ -162,6 +162,7 @@ class EventController extends Controller
             'cover_image_mobile' => $this->storeCoverImage($request->file('cover_image_mobile')),
             'card_image' => $this->storeCoverImage($request->file('card_image')),
             'share_image' => $this->storeCoverImage($request->file('share_image')),
+            'invitation_image' => $this->storeCoverImage($request->file('invitation_image')),
             'is_featured' => false,
             'is_private' => false,
             'pricing_type' => $pricingType,
@@ -231,6 +232,7 @@ class EventController extends Controller
         $coverImageMobile = $this->replaceCoverImage($event, $request, 'cover_image_mobile');
         $cardImage = $this->replaceCoverImage($event, $request, 'card_image');
         $shareImage = $this->replaceCoverImage($event, $request, 'share_image');
+        $invitationImage = $this->replaceCoverImage($event, $request, 'invitation_image');
 
         $event->update([
             'title' => $data['title'],
@@ -245,6 +247,7 @@ class EventController extends Controller
             'cover_image_mobile' => $coverImageMobile,
             'card_image' => $cardImage,
             'share_image' => $shareImage,
+            'invitation_image' => $invitationImage,
             'is_private' => false,
             'pricing_type' => $pricingType,
             'package_id' => null,
@@ -565,6 +568,7 @@ class EventController extends Controller
             'cover_image_mobile' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
             'card_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
             'share_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'invitation_image' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
         ]);
     }
 

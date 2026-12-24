@@ -312,7 +312,7 @@ class TicketController extends Controller
             $pdf = Pdf::loadView('tickets.pdf', [
                 'ticket' => $ticket,
                 'qrDataUri' => $qrDataUri,
-                'coverDataUri' => $this->imageDataUri($ticket->event?->cover_image),
+                'coverDataUri' => $this->imageDataUri($ticket->event?->invitationCoverUrl()),
             ])->setPaper([0, 0, 420, 680], 'portrait');
         }
 

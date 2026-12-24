@@ -27,6 +27,7 @@ class Event extends Model
         'cover_image_mobile',
         'card_image',
         'share_image',
+        'invitation_image',
         'is_featured',
         'is_private',
         'pricing_type',
@@ -96,6 +97,13 @@ class Event extends Model
         );
     }
 
+    protected function invitationImage(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => self::resolvePublicAssetUrl($value),
+        );
+    }
+
     public function cardCoverUrl(): ?string
     {
         return $this->card_image ?: ($this->cover_image_mobile ?: $this->cover_image);
@@ -104,6 +112,11 @@ class Event extends Model
     public function shareCoverUrl(): ?string
     {
         return $this->share_image ?: $this->cover_image;
+    }
+
+    public function invitationCoverUrl(): ?string
+    {
+        return $this->invitation_image ?: $this->cover_image;
     }
 
     private static function resolvePublicAssetUrl(?string $value): ?string

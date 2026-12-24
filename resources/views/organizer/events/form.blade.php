@@ -128,7 +128,7 @@
                 <p x-show="uploadError && uploadErrorTarget === 'card'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
             </div>
             <div>
-                <label class="text-[11px] font-bold text-mute block mb-1">Share / invitation link cover</label>
+                <label class="text-[11px] font-bold text-mute block mb-1">Share / link preview cover</label>
                 <input type="file" name="share_image" x-ref="shareInput" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" @change="onShareFileSelect($event)">
                 <div class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors" @dragover.prevent="shareDragOver = true" @dragleave.prevent="shareDragOver = false" @drop.prevent="onShareDrop($event)" :class="shareDragOver && 'border-brand bg-brand/5'">
                     <div x-show="previewUrlShare" x-cloak class="relative group h-full">
@@ -143,6 +143,23 @@
                     </button>
                 </div>
                 <p x-show="uploadError && uploadErrorTarget === 'share'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
+            </div>
+            <div>
+                <label class="text-[11px] font-bold text-mute block mb-1">Public invitation cover</label>
+                <input type="file" name="invitation_image" x-ref="invitationInput" accept="image/png,image/jpeg,image/jpg,image/webp" class="hidden" @change="onInvitationFileSelect($event)">
+                <div class="relative h-[120px] rounded-lg border-2 border-dashed border-slate-200 overflow-hidden bg-slate-50/50 hover:border-brand/40 transition-colors" @dragover.prevent="invitationDragOver = true" @dragleave.prevent="invitationDragOver = false" @drop.prevent="onInvitationDrop($event)" :class="invitationDragOver && 'border-brand bg-brand/5'">
+                    <div x-show="previewUrlInvitation" x-cloak class="relative group h-full">
+                        <img :src="previewUrlInvitation" alt="Public invitation cover preview" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
+                            <button type="button" @click="$refs.invitationInput.click()" class="px-3 py-1.5 rounded-lg bg-white text-xs font-bold text-ink shadow">Change</button>
+                        </div>
+                    </div>
+                    <button type="button" x-show="!previewUrlInvitation" @click="$refs.invitationInput.click()" class="flex flex-col items-center justify-center w-full h-full px-3 text-center">
+                        <span class="text-sm font-semibold text-ink">Upload invitation cover</span>
+                        <span class="text-[11px] text-mute mt-0.5">Shown when the envelope opens · optional</span>
+                    </button>
+                </div>
+                <p x-show="uploadError && uploadErrorTarget === 'invitation'" x-cloak class="text-xs text-red-600 font-semibold mt-1" x-text="uploadError"></p>
             </div>
         </div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -371,11 +388,13 @@ function eventForm() {
         previewUrlMobile: @json($event->cover_image_mobile),
         previewUrlCard: @json($event->card_image),
         previewUrlShare: @json($event->share_image),
+        previewUrlInvitation: @json($event->invitation_image),
         fileName: '',
         dragOver: false,
         mobileDragOver: false,
         cardDragOver: false,
         shareDragOver: false,
+        invitationDragOver: false,
         pricingType: @json(old('pricing_type', $event->pricing_type ?: 'paid')),
         pricingLocked: @json((bool) $pricingLocked),
         inviteRows: @json($pendingInvites ?: []),
@@ -436,6 +455,12 @@ function eventForm() {
             if (this.fileTooLarge(share, this.maxCoverMb)) {
                 e.preventDefault();
                 this.setUploadError('Share cover is too large (' + this.sizeLabel(share) + '). Please use a photo under 5 MB.', 'share');
+                return;
+            }
+            const invitation = this.$refs.invitationInput?.files?.[0];
+            if (this.fileTooLarge(invitation, this.maxCoverMb)) {
+                e.preventDefault();
+                this.setUploadError('Invitation cover is too large (' + this.sizeLabel(invitation) + '). Please use a photo under 5 MB.', 'invitation');
                 return;
             }
             const speakerInputs = this.$el.querySelectorAll('input[type="file"][name*="[photo]"]');
@@ -645,6 +670,37 @@ function eventForm() {
                 URL.revokeObjectURL(this.previewUrlShare);
             }
             this.previewUrlShare = URL.createObjectURL(file);
+        },
+        onInvitationFileSelect(e) {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            if (this.fileTooLarge(file, this.maxCoverMb)) {
+                e.target.value = '';
+                this.setUploadError('Invitation cover is too large (' + this.sizeLabel(file) + '). Please use a photo under 5 MB.', 'invitation');
+                return;
+            }
+            this.clearUploadError();
+            this.setInvitationPreview(file);
+        },
+        onInvitationDrop(e) {
+            this.invitationDragOver = false;
+            const file = e.dataTransfer.files && e.dataTransfer.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            if (this.fileTooLarge(file, this.maxCoverMb)) {
+                this.setUploadError('Invitation cover is too large (' + this.sizeLabel(file) + '). Please use a photo under 5 MB.', 'invitation');
+                return;
+            }
+            this.clearUploadError();
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            this.$refs.invitationInput.files = dt.files;
+            this.setInvitationPreview(file);
+        },
+        setInvitationPreview(file) {
+            if (this.previewUrlInvitation && this.previewUrlInvitation.startsWith('blob:')) {
+                URL.revokeObjectURL(this.previewUrlInvitation);
+            }
+            this.previewUrlInvitation = URL.createObjectURL(file);
         },
     }
 }

@@ -73,6 +73,7 @@ class InvitationPreview
             'event_time' => $time,
             'is_private' => ! $design->isPublicAudience(),
             'cover_image' => $meta['cover_image'] ?? ($design->isPublicAudience() ? 'images/ekaadh-logo.png' : null),
+            'invitation_image' => $meta['invitation_image'] ?? ($meta['cover_image'] ?? ($design->isPublicAudience() ? 'images/ekaadh-logo.png' : null)),
             'couple_name_1' => $couple1 !== '' ? $couple1 : null,
             'couple_name_2' => $couple2 !== '' ? $couple2 : null,
             'invitation_field_values' => $values,
