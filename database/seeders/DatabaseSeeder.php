@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Event;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -32,6 +33,11 @@ class DatabaseSeeder extends Seeder
             SupportFaqSeeder::class,
             EventSeeder::class,
         ]);
+
+        $publishedIds = Event::query()->where('status', 'published')->pluck('id');
+        User::query()->where('role', User::ROLE_STAFF)->each(function (User $staff) use ($publishedIds) {
+            $staff->assignedEvents()->syncWithoutDetaching($publishedIds);
+        });
     }
 
     private function seedDemoUsers(): void

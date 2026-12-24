@@ -7,13 +7,15 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'phone', 'password', 'role', 'status', 'avatar', 'push_notifications_enabled'])]
+#[Fillable(['name', 'email', 'phone', 'password', 'role', 'status', 'avatar', 'push_notifications_enabled', 'managed_by_user_id'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -76,6 +78,29 @@ class User extends Authenticatable
     public function organizerProfile(): HasOne
     {
         return $this->hasOne(OrganizerProfile::class);
+    }
+
+    public function managedBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'managed_by_user_id');
+    }
+
+    public function assignedEvents(): BelongsToMany
+    {
+        return $this->belongsToMany(Event::class, 'event_staff')->withTimestamps();
+    }
+
+    public function canCheckInEvent(Event $event): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        if (! $this->isStaff()) {
+            return false;
+        }
+
+        return $this->assignedEvents()->where('events.id', $event->id)->exists();
     }
 
     public function orders(): HasMany

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use App\Models\Setting;
 
@@ -74,11 +75,13 @@ class InvitationDesign extends Model
     protected static function booted(): void
     {
         static::saving(function (InvitationDesign $design) {
-            if (blank($design->audience)) {
+            $hasAudience = Schema::hasColumn($design->getTable(), 'audience');
+
+            if ($hasAudience && blank($design->audience)) {
                 $design->audience = self::AUDIENCE_PRIVATE;
             }
 
-            if ($design->isPublicAudience()) {
+            if ($hasAudience && $design->isPublicAudience()) {
                 $design->private_event_category_id = null;
                 $design->tier = 'standard';
                 $design->ticket_price = null;
@@ -107,7 +110,7 @@ class InvitationDesign extends Model
         });
 
         static::saved(function (InvitationDesign $design) {
-            if ($design->is_default) {
+            if ($design->is_default && Schema::hasColumn($design->getTable(), 'audience')) {
                 static::query()
                     ->where('audience', $design->audience)
                     ->where('id', '!=', $design->id)
