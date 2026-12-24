@@ -51,6 +51,7 @@
                     <div class="relative overflow-hidden bg-slate-200 h-52 {{ $i === 0 ? 'md:h-72' : 'md:h-52' }}">
                         @include('partials.event-cover', [
                             'event' => $event,
+                            'coverContext' => 'card',
                             'imgClass' => 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300',
                             'lazy' => $i !== 0,
                             'fetchpriority' => $i === 0 ? 'high' : null,

@@ -17,6 +17,7 @@
     <div class="relative h-44 overflow-hidden bg-slate-200">
         @include('partials.event-cover', [
             'event' => $event,
+            'coverContext' => 'card',
             'imgClass' => 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300',
             'lazy' => true,
         ])

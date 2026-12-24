@@ -2,6 +2,16 @@
 
 @section('title', __('ui.invitation').' — '.($event?->title ?? 'Ekaadh'))
 
+@push('head')
+    @if($event?->shareCoverUrl())
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="{{ $event->title }}">
+        <meta property="og:image" content="{{ $event->shareCoverUrl() }}">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="{{ $event->shareCoverUrl() }}">
+    @endif
+@endpush
+
 @section('content')
 @php
     $design = $design ?? \App\Support\TicketDesigns::resolveForEvent($event);

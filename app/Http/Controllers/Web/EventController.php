@@ -100,6 +100,7 @@ class EventController extends Controller
 
         $related = Event::query()
             ->publicListing()
+            ->upcoming()
             ->with('ticketTypes')
             ->where('id', '!=', $event->id)
             ->where(function ($q) use ($event) {

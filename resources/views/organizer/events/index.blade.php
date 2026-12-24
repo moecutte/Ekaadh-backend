@@ -110,7 +110,7 @@
                     <td class="px-4 py-4">
                         <div class="flex items-center gap-3">
                             <div class="w-16 h-10 rounded-lg overflow-hidden bg-slate-100 shrink-0">
-                                @if($event->cover_image)<img src="{{ $event->cover_image }}" class="w-full h-full object-cover" alt="">@endif
+                                @if($event->cardCoverUrl())<img src="{{ $event->cardCoverUrl() }}" class="w-full h-full object-cover" alt="">@endif
                             </div>
                             <div>
                                 <div class="font-bold truncate max-w-[200px]">{{ $event->title }}</div>
