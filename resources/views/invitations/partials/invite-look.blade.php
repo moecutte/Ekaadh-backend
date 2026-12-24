@@ -21,7 +21,7 @@
          style="--env-paper: {{ $design['header_from'] ?? '#3d2a32' }}; --env-flap: {{ $design['header_to'] ?? '#8b5a6b' }}; --env-accent: {{ $design['accent'] ?? '#c5a059' }}; --env-ink: {{ $design['text'] ?? '#fff' }};">
         <div class="inv-env {{ $autoOpen ? 'is-open is-done' : '' }}"
              style="--env-paper: {{ $design['header_from'] ?? '#3d2a32' }}; --env-flap: {{ $design['header_to'] ?? '#8b5a6b' }}; --env-accent: {{ $design['accent'] ?? '#c5a059' }}; --env-ink: {{ $design['text'] ?? '#fff' }};">
-            <div class="inv-env-shell" style="background: var(--env-paper);">
+            <div class="inv-env-shell">
                 <div class="inv-env-flap" aria-hidden="true">
                     <div class="inv-env-flap-face" style="background: linear-gradient(165deg, var(--env-flap), var(--env-paper));"></div>
                 </div>

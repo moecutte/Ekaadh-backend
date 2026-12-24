@@ -9,6 +9,9 @@
     $premiumIds = collect($allDesigns)->where('category', 'premium')->pluck('id')->values()->all();
     $oldFields = old('invitation_field_values', []);
     $wizardI18n = [
+        'invalidPhoto' => __('velvet.invalid'),
+        'retryPreview' => __('velvet.retry'),
+        'changed' => __('velvet.changed'),
         'stepOf' => __('ui.step_of', ['current' => '{current}', 'total' => '{total}']),
         'stepLabels' => [__('ui.event_info'), __('ui.design'), __('ui.invitation_text'), __('ui.payment')],
         'standard' => __('ui.standard'),
@@ -119,10 +122,12 @@
     <p x-show="stepError" x-cloak class="mb-4 rounded-xl bg-amber-50 border border-amber-100 text-amber-900 text-sm p-3 font-semibold" x-text="stepError"></p>
 
     <form method="POST" action="{{ route('private-events.store') }}" enctype="multipart/form-data"
-          @submit="onSubmit($event)" novalidate>
+          @submit="onSubmit($event)" @formdata="attachPortrait($event)" novalidate>
         @csrf
         <input type="hidden" name="ticket_design" :value="design">
         <input type="hidden" name="invitation_design_id" :value="invitationDesignId">
+        <input type="hidden" name="velvet_revision" :disabled="!isVelvet" :value="selectedDesign?.velvet_revision">
+        <input type="hidden" name="velvet_has_photo" :disabled="!isVelvet" :value="portrait ? 1 : 0">
 
         {{-- Step 1: Event info --}}
         <div x-show="step === 0" x-cloak>
@@ -226,6 +231,20 @@
                         </div>
                     </div>
 
+                    <div x-show="isVelvet" x-cloak class="space-y-2">
+                        <p class="text-sm font-bold">{{ __('velvet.photo') }}</p>
+                        <p class="text-xs text-mute">{{ __('velvet.hint') }}</p>
+                        <input type="file" hidden x-ref="portraitInput" accept="image/png,image/jpeg,image/webp"
+                            @change="choosePortrait($event.target)">
+                        <button type="button" class="rounded-xl px-4 py-2 border text-brand font-bold"
+                            :disabled="processing" @click="$refs.portraitInput.click()">
+                            <span x-show="!portrait">{{ __('velvet.add') }}</span>
+                            <span x-show="portrait">{{ __('velvet.replace') }}</span>
+                        </button>
+                        <button type="button" x-show="portrait" class="px-3 py-2 font-bold text-red-700"
+                            @click="clearPortrait()">{{ __('velvet.remove') }}</button>
+                        <p role="alert" class="text-red-700" x-text="photoError"></p>
+                    </div>
                     <div class="space-y-4" x-show="buyerDesignFields.length">
                         <p class="text-[11px] text-mute">{{ __('ui.invitation_text_hint') }}</p>
                         <template x-for="field in buyerDesignFields" :key="'edit-'+field.field_key">
@@ -290,6 +309,10 @@
         </div>
 
         {{-- Nav --}}
+        <div x-show="step >= 2 && previewError" x-cloak role="alert" class="p-3">
+            <span x-text="previewError"></span>
+            <button type="button" @click="refreshPreview()" class="font-bold text-brand">{{ __('velvet.again') }}</button>
+        </div>
         <div class="mt-6 sticky bottom-3 z-10 {{ $wizardCard }}">
             <div class="flex items-center gap-3 px-4 sm:px-5 py-3.5">
                 <button type="button" x-show="step > 0" x-cloak
@@ -302,7 +325,7 @@
                         class="flex-1 py-3 rounded-2xl bg-brand text-white font-extrabold text-sm shadow-lg shadow-brand/20 hover:bg-brand-dark transition-colors">
                     {{ __('ui.continue') }}
                 </button>
-                <button type="submit" x-show="step === 3" x-cloak
+                <button type="submit" x-show="step === 3" x-cloak :disabled="isVelvet && (processing || !previewReady)"
                         class="flex-1 py-3 rounded-2xl bg-brand text-white font-extrabold text-sm shadow-lg shadow-brand/20 hover:bg-brand-dark transition-colors"
                         x-text="i18n.continuePayment + ' · $' + total.toFixed(2)">
                 </button>
@@ -335,6 +358,60 @@ function privateEventForm(cfg) {
         previewUrl: cfg.previewUrl || '',
         previewHeight: 680,
         previewTimer: null,
+        previewSeq: 0,
+        previewReady: false,
+        previewError: '',
+        portrait: null,
+        processing: false,
+        photoSeq: 0,
+        photoError: '',
+        get isVelvet() { return !!this.selectedDesign?.velvet_revision; },
+        clearPortrait() {
+            ++this.photoSeq;
+            for (const frame of [this.$refs.themePreview, this.$refs.themePreviewPay]) {
+                if (frame && this.portrait) frame.srcdoc = '';
+            }
+            this.processing = false;
+            this.photoError = '';
+            this.portrait = null;
+            this.queuePreview();
+        },
+        attachPortrait(event) {
+            if (this.isVelvet && this.portrait) {
+                event.formData.set('velvet_photo', this.portrait.blob, 'portrait.jpg');
+            }
+        },
+        async choosePortrait(input) {
+            const file = input.files[0];
+            input.value = '';
+            if (!file || !this.isVelvet) return;
+            const seq = ++this.photoSeq;
+            this.processing = true;
+            this.photoError = '';
+            const url = URL.createObjectURL(file);
+            try {
+                if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 5242880) throw Error();
+                const img = new Image();
+                img.src = url;
+                await img.decode();
+                const canvas = document.createElement('canvas');
+                const scale = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+                canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+                canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+                if (!blob) throw Error();
+                if (seq !== this.photoSeq) return;
+                this.portrait = { blob, src: canvas.toDataURL('image/jpeg', 0.88) };
+                this.queuePreview();
+            } catch {
+                if (seq === this.photoSeq) this.photoError = i18n.invalidPhoto;
+            } finally {
+                URL.revokeObjectURL(url);
+                if (seq === this.photoSeq) this.processing = false;
+            }
+        },
         unit: cfg.unit,
         premiumExtra: cfg.premiumExtra,
         fee: cfg.fee,
@@ -350,6 +427,7 @@ function privateEventForm(cfg) {
                 this.applyBasicsToFieldValues();
             }
             this.$watch('categoryId', () => {
+                this.clearPortrait();
                 this.design = '';
                 this.invitationDesignId = null;
                 this.fitPickerTiles();
@@ -393,6 +471,7 @@ function privateEventForm(cfg) {
             this.observePickerTiles();
         },
         selectDesign(slug, id) {
+            if (slug !== this.design) this.clearPortrait();
             this.design = slug;
             this.invitationDesignId = id || this.designs[slug]?.invitation_design_id || null;
             this.seedFieldDefaults();
@@ -401,11 +480,17 @@ function privateEventForm(cfg) {
             this.queuePreview();
         },
         queuePreview() {
+            ++this.previewSeq;
+            this.previewReady = false;
             clearTimeout(this.previewTimer);
             this.previewTimer = setTimeout(() => this.refreshPreview(), 280);
         },
         async refreshPreview() {
             if (!this.invitationDesignId || (this.step !== 2 && this.step !== 3) || !this.previewUrl) return;
+            clearTimeout(this.previewTimer);
+            const seq = ++this.previewSeq;
+            this.previewReady = false;
+            this.previewError = '';
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             try {
                 const res = await fetch(this.previewUrl, {
@@ -419,16 +504,30 @@ function privateEventForm(cfg) {
                     body: JSON.stringify({
                         invitation_design_id: this.invitationDesignId,
                         fields: this.fieldValues || {},
+                        velvet_has_photo: this.isVelvet && !!this.portrait,
                         event_date: this.eventDate,
                         event_time: this.eventTime,
                         venue: this.venue,
                     }),
                 });
-                if (!res.ok) return;
-                const html = await res.text();
+                if (!res.ok || res.redirected) throw Error();
+                let html = await res.text();
+                if (seq !== this.previewSeq) return;
+                if (this.isVelvet) {
+                    if (!html.includes('name="velvet-revision" content="' + this.selectedDesign.velvet_revision + '"')) {
+                        this.previewError = i18n.changed;
+                        return;
+                    }
+                    const marker = 'data-velvet-slot="portrait"';
+                    if (html.includes(marker) !== !!this.portrait) throw Error();
+                    if (this.portrait) html = html.replace(marker, 'src="' + this.portrait.src + '"');
+                }
                 const frames = [this.$refs.themePreview, this.$refs.themePreviewPay].filter(Boolean);
                 frames.forEach((frame) => { frame.srcdoc = html; });
-            } catch (e) {}
+                this.previewReady = true;
+            } catch {
+                if (seq === this.previewSeq) this.previewError = i18n.retryPreview;
+            }
         },
         seedFieldDefaults() {
             const fields = this.selectedDesign?.fields || [];
@@ -526,6 +625,10 @@ function privateEventForm(cfg) {
                 return true;
             }
             if (step === 2) {
+                if (this.isVelvet && (this.processing || !this.previewReady)) {
+                    this.stepError = this.previewError || i18n.retryPreview;
+                    return false;
+                }
                 if (!this.selectedDesign) {
                     this.stepError = this.i18n.chooseInvitationDesign || 'Choose an invitation design.';
                     return false;
@@ -567,6 +670,7 @@ function privateEventForm(cfg) {
             window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onSubmit(e) {
+            if (this.step !== 3) { e.preventDefault(); return; }
             if (!this.validateStep(0) || !this.validateStep(1) || !this.validateStep(2) || !this.validateStep(3)) {
                 e.preventDefault();
                 if (!this.validateStep(0)) this.step = 0;

@@ -8,6 +8,9 @@
 
 <a href="{{ route('admin.invitation-designs.index') }}" class="text-sm font-bold text-mute hover:text-brand">&larr; Designs</a>
 
+@if($design->exists && $design->isPrivateAudience() && $design->blade_key === 'velvet_gold' && $design->render_mode === 'blade')
+    <a class="ml-4 text-sm font-bold text-brand underline" href="{{ route('admin.invitation-designs.velvet', $design) }}">Design both Velvet Gold layouts →</a>
+@endif
 @if(session('success'))
     <div class="mt-4 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-800 text-sm p-3">{{ session('success') }}</div>
 @endif

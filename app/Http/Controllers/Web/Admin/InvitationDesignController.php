@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -110,6 +111,53 @@ class InvitationDesignController extends Controller
             'categories' => $this->privateCategoryOptions(false),
             'bladeTemplates' => TicketDesigns::bladeTemplateOptions(),
         ]);
+    }
+
+    private function velvetPath(InvitationDesign $design): string
+    {
+        abort_unless($design->isPrivateAudience() && $design->blade_key === 'velvet_gold'
+            && $design->render_mode === 'blade', 404);
+
+        return 'invitation-drafts/velvet-v1/'.$design->getKey().'.json';
+    }
+
+    public function velvet(InvitationDesign $invitationDesign): View
+    {
+        $path = $this->velvetPath($invitationDesign);
+        $disk = Storage::disk('local');
+        $draft = $disk->exists($path) ? $disk->json($path) : null;
+
+        return view('admin.invitation-designs.velvet', ['design' => $invitationDesign, 'draft' => $draft]);
+    }
+
+    public function saveVelvet(Request $request, InvitationDesign $invitationDesign): JsonResponse
+    {
+        $path = $this->velvetPath($invitationDesign);
+        // Store only the two layout definitions. No customer input or photo bytes.
+        $data = $request->validate([
+            'layouts' => ['required', 'array:photo,plain', 'required_array_keys:photo,plain'],
+            'layouts.*' => ['required', 'array:background,accent,ink,size,style,spacing,heading,branch,frame,width,qr_position'],
+            'layouts.*.qr_position' => ['sometimes', Rule::in(['above', 'below'])],
+            'layouts.*.background' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/D'],
+            'layouts.*.accent' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/D'],
+            'layouts.*.ink' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/D'],
+            'layouts.*.size' => ['required', 'integer', 'between:30,76'],
+            'layouts.*.style' => ['required', Rule::in(['italic', 'normal'])],
+            'layouts.*.spacing' => ['required', 'integer', 'between:0,14'],
+            'layouts.*.heading' => ['required', 'string', 'max:42'],
+            'layouts.*.branch' => ['required', 'boolean'],
+            'layouts.*.frame' => ['required', Rule::in(['arch', 'round', 'square'])],
+            'layouts.*.width' => ['required', 'integer', 'between:28,47'],
+        ]);
+        abort_unless(Storage::disk('local')->put($path, json_encode($data['layouts'], JSON_THROW_ON_ERROR)), 500);
+        if ($request->boolean('use_for_checkout')) {
+            abort_unless(Storage::disk('local')->put(
+                \App\Support\VelvetGold::path($invitationDesign),
+                json_encode($data['layouts'], JSON_THROW_ON_ERROR)
+            ), 500);
+        }
+
+        return response()->json(['saved' => true]);
     }
 
     public function update(Request $request, InvitationDesign $invitationDesign): RedirectResponse

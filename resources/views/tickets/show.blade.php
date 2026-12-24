@@ -9,7 +9,9 @@
     $ticketFileName = 'ekaadh-ticket-'.strtolower($ticket->ticket_code).'.png';
 @endphp
 <div class="max-w-md mx-auto px-4 sm:px-6 py-10">
-    @if(!empty($invitationUrl))
+    @if(!empty($invitationUrl) && isset($ticket->event->invitation_field_values[\App\Support\VelvetGold::KEY]))
+        {{-- A short ticket code must not reveal the private invitation URL or portrait. --}}
+    @elseif(!empty($invitationUrl))
         <a href="{{ $invitationUrl }}" class="text-sm font-bold hover:opacity-80 mb-6 inline-block" style="color: {{ $design['muted'] }};">&larr; {{ __('ui.all_invitation_tickets') }}</a>
     @else
         <a href="{{ route('tickets.index', ['phone' => $ticket->orderItem?->order?->buyer_phone]) }}" class="text-sm font-bold text-mute hover:text-brand mb-6 inline-block">&larr; {{ __('ui.my_tickets') }}</a>

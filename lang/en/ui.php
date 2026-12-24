@@ -334,6 +334,8 @@ return [
     'back_to_home' => 'Back to Home',
     'your_tickets' => 'Your Ticket(s)',
     'ticket_type' => 'Ticket Type',
+    'ticket_holder' => 'Ticket holder',
+    'admit_one_scan' => 'Admit one · Scan at entry',
     'ticket_number' => 'Ticket #',
     'payment_failed' => 'Payment Failed',
     'payment_failed_desc' => 'We could not process your payment. Please try again.',

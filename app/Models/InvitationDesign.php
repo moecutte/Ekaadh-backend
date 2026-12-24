@@ -377,6 +377,8 @@ class InvitationDesign extends Model
             'border' => $this->border_color ?? '#e2e8f0',
             'render_mode' => $this->render_mode,
             'blade_key' => $this->blade_key,
+            'velvet_revision' => \App\Support\VelvetGold::supports($this)
+                ? \App\Support\VelvetGold::revision(\App\Support\VelvetGold::layouts($this)) : null,
             'graphic_path' => $this->graphic_path,
             'graphic_url' => $this->graphic_url,
             'thumbnail_url' => $this->thumbnail_url,

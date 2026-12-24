@@ -69,6 +69,8 @@ Route::get('/t/{code}', [TicketController::class, 'show'])->middleware('throttle
 Route::get('/t/{code}/qr', [TicketController::class, 'qrImage'])->middleware('throttle:tickets')->name('tickets.qr');
 Route::get('/t/{code}/pdf', [TicketController::class, 'pdf'])->middleware('throttle:tickets')->name('tickets.pdf');
 Route::get('/i/{token}', [InvitationController::class, 'show'])->middleware('throttle:tickets')->name('invitations.show');
+Route::get('/i/{token}/tickets/{code}', [InvitationController::class, 'ticket'])->middleware('throttle:tickets')->name('invitations.ticket');
+Route::get('/i/{token}/tickets/{code}/pdf', [InvitationController::class, 'pdf'])->middleware('throttle:tickets')->name('invitations.pdf');
 
 Route::prefix('support')->name('support.')->middleware('throttle:support')->group(function () {
     Route::get('/faqs', [SupportController::class, 'faqs'])->name('faqs');
@@ -208,6 +210,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/invitation-designs/create', [AdminInvitationDesignController::class, 'create'])->name('invitation-designs.create');
         Route::post('/invitation-designs', [AdminInvitationDesignController::class, 'store'])->name('invitation-designs.store');
         Route::get('/invitation-designs/{invitationDesign}/edit', [AdminInvitationDesignController::class, 'edit'])->name('invitation-designs.edit');
+        Route::get('/invitation-designs/{invitationDesign}/velvet', [AdminInvitationDesignController::class, 'velvet'])->name('invitation-designs.velvet');
+        Route::put('/invitation-designs/{invitationDesign}/velvet', [AdminInvitationDesignController::class, 'saveVelvet'])->name('invitation-designs.velvet.save');
         Route::get('/invitation-designs/{invitationDesign}/preview', [AdminInvitationDesignController::class, 'preview'])->name('invitation-designs.preview');
         Route::put('/invitation-designs/{invitationDesign}', [AdminInvitationDesignController::class, 'update'])->name('invitation-designs.update');
         Route::post('/invitation-designs/{invitationDesign}/toggle', [AdminInvitationDesignController::class, 'toggle'])->name('invitation-designs.toggle');
