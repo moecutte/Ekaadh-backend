@@ -18,7 +18,7 @@ final class VelvetGold
 
     public static function supports(InvitationDesign $design): bool
     {
-        return $design->isPrivateAudience() && $design->blade_key === 'velvet_gold' && $design->render_mode === 'blade';
+        return $design->isPrivateAudience() && in_array($design->blade_key, ['velvet_gold','studio'], true) && $design->render_mode === 'blade';
     }
 
     public static function path(InvitationDesign $design): string
@@ -28,6 +28,7 @@ final class VelvetGold
 
     public static function layouts(InvitationDesign $design): array
     {
+        if ($design->blade_key === 'studio') return InvitationStudio::layouts($design);
         $disk = Storage::disk('local');
         $path = self::path($design);
         if ($disk->exists($path)) {
@@ -54,6 +55,9 @@ final class VelvetGold
     public static function preview(InvitationDesign $design, bool $photo): array
     {
         $layouts = self::layouts($design);
+        $mode = $layouts['plain']['studio']['mode'] ?? 'optional';
+        if ($mode === 'none') $photo = false;
+        if ($mode === 'required' && !$photo) $layouts['plain']['variant'] = 'photo';
 
         return [
             'layout' => $layouts[$photo ? 'photo' : 'plain'],
@@ -92,6 +96,15 @@ final class VelvetGold
     {
         $revision = $data['velvet_revision'] ?? null;
         $photo = $data['velvet_photo'] ?? null;
+        if ($design->blade_key === 'studio') {
+            $mode = InvitationStudio::release($design->slug)['mode'];
+            if (($mode === 'required' && !$photo) || ($mode === 'none' && $photo)) {
+                throw ValidationException::withMessages(['velvet_photo'=>[__('velvet.invalid')]]);
+            }
+            if (!$revision && !$photo && empty($data['velvet_has_photo'])) {
+                return ['layout'=>self::layouts($design)['plain'],'portrait'=>null];
+            }
+        }
         if ($revision === null && $photo === null && empty($data['velvet_has_photo'])) {
             return null; // Older clients keep the original ticket template.
         }

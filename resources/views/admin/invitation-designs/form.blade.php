@@ -6,7 +6,7 @@
 @include('invitations.partials.invitation-fonts')
 <style>[x-cloak]{display:none!important}</style>
 
-<a href="{{ route('admin.invitation-designs.index') }}" class="text-sm font-bold text-mute hover:text-brand">&larr; Designs</a>
+<a href="{{ $design->exists ? route('admin.invitation-designs.index') : route('admin.invitation-designs.create') }}" class="text-sm font-bold text-mute hover:text-brand">&larr; {{ $design->exists ? 'Designs' : 'New design' }}</a>
 
 @if($design->exists && $design->isPrivateAudience() && $design->blade_key === 'velvet_gold' && $design->render_mode === 'blade')
     <a class="ml-4 text-sm font-bold text-brand underline" href="{{ route('admin.invitation-designs.velvet', $design) }}">Design both Velvet Gold layouts →</a>

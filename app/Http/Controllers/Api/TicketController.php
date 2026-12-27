@@ -6,6 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\TicketResource;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\TicketQrService;
+use App\Support\InvitationStudio;
+use App\Support\StudioRenderer;
+use App\Support\TicketDesigns;
+use App\Support\VelvetGold;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -76,6 +81,41 @@ class TicketController extends Controller
         }
 
         return new TicketResource($ticket);
+    }
+
+    public function studio(string $code, string $format, TicketQrService $qr)
+    {
+        $ticket = Ticket::with(['event', 'orderItem.order', 'invitation'])
+            ->where('ticket_code', $code)->where('status', 'valid')->firstOrFail();
+        $event = $ticket->event;
+        $order = $ticket->orderItem?->order;
+        abort_unless($order?->status === 'paid' && $event?->status === 'published', 404);
+        if ($event->is_private) {
+            $invite = $ticket->invitation;
+            abort_unless($invite?->status === 'active' && $invite->order_id == $order->id
+                && $invite->event_id == $event->id, 404);
+        }
+        $design = TicketDesigns::resolveForEvent($event);
+        abort_unless(($design['blade_key'] ?? '') === 'studio', 404);
+        $snapshot = VelvetGold::stored($event) ?? ['layout'=>[
+            'studio'=>InvitationStudio::release($design['id']), 'variant'=>'plain',
+        ]];
+        abort_unless(isset($snapshot['layout']['studio']), 404);
+        if ($format === 'share') {
+            abort_unless($event->is_private, 404);
+            $values = StudioRenderer::values($event, $ticket, (string) $ticket->holder_name);
+            $card = StudioRenderer::render($snapshot['layout'], $values, $snapshot['portrait'] ?? null, null, false);
+            $response = response(base64_decode(explode(',', $card['image'], 2)[1]))
+                ->header('Content-Type', 'image/png');
+        } else {
+            $qrImage = $qr->pngDataUri($code, 480);
+            $design['velvet'] = $snapshot;
+            $response = $format === 'pdf'
+                ? StudioRenderer::ticketPdf($ticket, $snapshot, $qrImage)->download('ticket-'.$code.'.pdf')
+                : response()->view('invitations.studio-ticket', compact('ticket', 'design', 'qrImage'));
+        }
+
+        return $response->header('Cache-Control', 'private, no-store');
     }
 
     private function viewerOwnsTicket(Request $request, Ticket $ticket): bool

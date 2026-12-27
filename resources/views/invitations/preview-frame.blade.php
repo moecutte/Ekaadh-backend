@@ -1,4 +1,4 @@
-@if(!empty($design['velvet']) && empty($showQr) && empty($compact))
+@if(!isset($catalogSample) && !empty($design['velvet']) && empty($showQr) && empty($compact))
     @include('invitations.velvet-preview', ['velvet' => $design['velvet'], 'event' => $ticket->event, 'guest' => $ticket->holder_name])
 @else
 <!DOCTYPE html>

@@ -6,9 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\InvitationDesign;
 use App\Models\InvitationDesignField;
+use App\Support\InvitationDesignCatalog;
 use App\Support\InvitationPreview;
 use App\Support\PublicUpload;
-use App\Support\TicketDesigns;
+use App\Support\StudioClassicConverter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,95 +23,41 @@ class InvitationDesignController extends Controller
 {
     public function index(Request $request): View
     {
-        $query = InvitationDesign::query()->ordered()->with('category')->withCount(['fields', 'events']);
-
-        if ($search = $request->string('q')->trim()->toString()) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('slug', 'like', "%{$search}%");
-            });
-        }
-
-        if ($request->filled('status')) {
-            $query->where('is_active', $request->string('status')->toString() === 'active');
-        }
-
-        if ($request->filled('audience')) {
-            $query->where('audience', $request->string('audience')->toString());
-        }
-
-        if ($request->filled('category')) {
-            $query->where('private_event_category_id', $request->integer('category'));
-        }
-
-        $designs = $query->paginate(20)->withQueryString();
+        $designs = InvitationDesignCatalog::paginate($request);
         $categories = $this->privateCategoryOptions(false);
 
         return view('admin.invitation-designs.index', compact('designs', 'categories'));
     }
 
-    public function create(): View
+    public function create(): RedirectResponse
     {
-        return view('admin.invitation-designs.form', [
-            'design' => new InvitationDesign([
-                'audience' => InvitationDesign::AUDIENCE_PRIVATE,
-                'tier' => 'standard',
-                'render_mode' => 'blade',
-                'blade_key' => 'blush_petal',
-                'is_active' => true,
-                'is_default' => false,
-                'accent' => '#705898',
-                'card_bg' => '#faf7fc',
-                'text_color' => '#3d3348',
-                'muted_color' => '#6b6280',
-                'border_color' => '#c5a059',
-            ]),
-            'categories' => $this->privateCategoryOptions(true),
-            'bladeTemplates' => TicketDesigns::bladeTemplateOptions(),
-        ]);
+        return redirect()->route('admin.invitation-designs.studio.index', ['new' => 1]);
+    }
+
+    public function createClassic(): RedirectResponse
+    {
+        return redirect()->route('admin.invitation-designs.studio.index', ['new' => 1]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
-        $audience = $data['audience'] ?? InvitationDesign::AUDIENCE_PRIVATE;
-
-        if ($audience === InvitationDesign::AUDIENCE_PUBLIC) {
-            $data['name'] = $data['name'] ?: 'Ekaadh Classic';
-            $data['private_event_category_id'] = null;
-            $data['blade_key'] = 'public';
-            $data['tier'] = 'standard';
-            $data['ticket_price'] = null;
-            $data['premium_surcharge'] = null;
-        } else {
-            $data['name'] = $this->autoName((int) $data['private_event_category_id']);
-            $data['is_default'] = false;
-        }
-
-        $data['description'] = null;
-        $data['graphic_path'] = $this->storeGraphic($request->file('graphic'));
-        $data['thumbnail_path'] = $this->storeGraphic($request->file('thumbnail'), 'thumbs') ?: $data['graphic_path'];
-        $data['is_active'] = $request->boolean('is_active', true);
-        $data['is_default'] = $audience === InvitationDesign::AUDIENCE_PUBLIC
-            ? $request->boolean('is_default', true)
-            : false;
-        $data['sort_order'] = $data['sort_order'] ?? ((int) InvitationDesign::query()->max('sort_order') + 1);
-
-        $design = InvitationDesign::query()->create($data);
-        $design->syncDefaultBuyerFields();
-
         return redirect()
-            ->route('admin.invitation-designs.edit', $design)
-            ->with('success', 'Design created.');
+            ->route('admin.invitation-designs.studio.index', ['new' => 1])
+            ->with('error', 'Create invitation designs in the studio.');
     }
 
-    public function edit(InvitationDesign $invitationDesign): View
+    public function edit(InvitationDesign $invitationDesign): RedirectResponse
     {
-        return view('admin.invitation-designs.form', [
-            'design' => $invitationDesign,
-            'categories' => $this->privateCategoryOptions(false),
-            'bladeTemplates' => TicketDesigns::bladeTemplateOptions(),
-        ]);
+        if ($invitationDesign->isPublicAudience() && $invitationDesign->blade_key !== 'studio') {
+            return redirect()->route('admin.invitation-designs.preview', $invitationDesign);
+        }
+        $studio = $invitationDesign->blade_key === 'studio'
+            ? $invitationDesign
+            : StudioClassicConverter::convert($invitationDesign);
+        $studioId = InvitationDesignCatalog::studioId($studio?->slug);
+        abort_unless($studioId, 404);
+
+        return redirect()->to(route('admin.invitation-designs.studio.index').'#'.$studioId);
     }
 
     private function velvetPath(InvitationDesign $design): string
@@ -121,17 +68,14 @@ class InvitationDesignController extends Controller
         return 'invitation-drafts/velvet-v1/'.$design->getKey().'.json';
     }
 
-    public function velvet(InvitationDesign $invitationDesign): View
+    public function velvet(InvitationDesign $invitationDesign): RedirectResponse
     {
-        $path = $this->velvetPath($invitationDesign);
-        $disk = Storage::disk('local');
-        $draft = $disk->exists($path) ? $disk->json($path) : null;
-
-        return view('admin.invitation-designs.velvet', ['design' => $invitationDesign, 'draft' => $draft]);
+        return $this->edit($invitationDesign);
     }
 
     public function saveVelvet(Request $request, InvitationDesign $invitationDesign): JsonResponse
     {
+        abort_if($invitationDesign->blade_key === 'studio', 409, 'Use the universal designer for versioned templates.');
         $path = $this->velvetPath($invitationDesign);
         // Store only the two layout definitions. No customer input or photo bytes.
         $data = $request->validate([
@@ -162,6 +106,7 @@ class InvitationDesignController extends Controller
 
     public function update(Request $request, InvitationDesign $invitationDesign): RedirectResponse
     {
+        abort_if($invitationDesign->blade_key === 'studio', 409, 'Use the universal designer for versioned templates.');
         $data = $this->validated($request, $invitationDesign);
         $audience = $data['audience'] ?? $invitationDesign->audience;
 
@@ -197,20 +142,29 @@ class InvitationDesignController extends Controller
         return back()->with('success', 'Design updated.');
     }
 
-    public function preview(InvitationDesign $invitationDesign): View
+    public function preview(Request $request, InvitationDesign $invitationDesign): View
     {
         $invitationDesign->load('fields');
         $preview = InvitationPreview::make($invitationDesign);
+        $doc = $preview['design']['velvet']['layout']['studio'] ?? null;
+        if ($doc) {
+            $preview['catalogSample'] = \App\Support\InvitationStudio::catalogSample($doc);
+            $preview['envelopeGuest'] = $preview['catalogSample']['guest'];
+        }
+        $compact = $request->boolean('compact');
 
         return view('invitations.preview-frame', $preview + [
             'showQr' => $invitationDesign->isPublicAudience(),
-            'withEnvelope' => true,
-            'autoOpen' => false,
+            'withEnvelope' => ! $compact,
+            'autoOpen' => $compact,
+            'compact' => $compact,
+            'hideReplay' => $compact,
         ]);
     }
 
     public function destroy(InvitationDesign $invitationDesign): RedirectResponse
     {
+        abort_if($invitationDesign->blade_key === 'studio', 409, 'Use the universal designer for versioned templates.');
         $invitationDesign->events()->update(['invitation_design_id' => null]);
         $invitationDesign->fields()->delete();
         $invitationDesign->delete();
@@ -229,6 +183,7 @@ class InvitationDesignController extends Controller
 
     public function storeField(Request $request, InvitationDesign $invitationDesign): RedirectResponse
     {
+        abort_if($invitationDesign->blade_key === 'studio', 409, 'Use the universal designer for versioned templates.');
         abort_if($invitationDesign->isPublicAudience(), 404);
 
         $data = $this->validatedField($request, $invitationDesign);
@@ -245,6 +200,7 @@ class InvitationDesignController extends Controller
 
     public function updateField(Request $request, InvitationDesign $invitationDesign, InvitationDesignField $field): RedirectResponse|JsonResponse
     {
+        abort_if($invitationDesign->blade_key === 'studio', 409, 'Use the universal designer for versioned templates.');
         abort_unless($field->invitation_design_id === $invitationDesign->id, 404);
         abort_if($invitationDesign->isPublicAudience(), 404);
 
@@ -267,6 +223,7 @@ class InvitationDesignController extends Controller
 
     public function destroyField(InvitationDesign $invitationDesign, InvitationDesignField $field): RedirectResponse
     {
+        abort_if($invitationDesign->blade_key === 'studio', 409, 'Use the universal designer for versioned templates.');
         abort_unless($field->invitation_design_id === $invitationDesign->id, 404);
         $field->delete();
 
@@ -295,7 +252,7 @@ class InvitationDesignController extends Controller
             'ticket_price' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'premium_surcharge' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'render_mode' => ['required', Rule::in(['blade', 'overlay'])],
-            'blade_key' => ['nullable', 'string', 'max:80'],
+            'blade_key' => ['nullable', 'string', 'max:80', 'not_in:studio'],
             'is_default' => ['nullable', 'boolean'],
             'accent' => ['nullable', 'string', 'max:20'],
             'accent_soft' => ['nullable', 'string', 'max:20'],

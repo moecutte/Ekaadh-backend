@@ -10,6 +10,7 @@
     $oldFields = old('invitation_field_values', []);
     $wizardI18n = [
         'invalidPhoto' => __('velvet.invalid'),
+        'photoRequired' => app()->getLocale()==='so' ? 'Sawir ayaa loo baahan yahay.' : 'A photo is required.',
         'retryPreview' => __('velvet.retry'),
         'changed' => __('velvet.changed'),
         'stepOf' => __('ui.step_of', ['current' => '{current}', 'total' => '{total}']),
@@ -231,9 +232,10 @@
                         </div>
                     </div>
 
-                    <div x-show="isVelvet" x-cloak class="space-y-2">
-                        <p class="text-sm font-bold">{{ __('velvet.photo') }}</p>
-                        <p class="text-xs text-mute">{{ __('velvet.hint') }}</p>
+                    <div x-show="isVelvet && selectedDesign?.studio_mode !== 'none'" x-cloak class="space-y-2">
+                        <p class="text-sm font-bold"><span x-show="!selectedDesign?.studio_mode">{{ __('velvet.photo') }}</span><span x-show="selectedDesign?.studio_mode">{{ app()->getLocale()==='so' ? 'Sawir' : 'Photo' }}</span></p>
+                        <p class="text-xs text-mute" x-show="selectedDesign?.studio_mode !== 'required'">{{ __('velvet.hint') }}</p>
+                        <p class="text-xs text-mute" x-show="selectedDesign?.studio_mode === 'required'">{{ app()->getLocale()==='so' ? 'Sawir ayaa loo baahan yahay.' : 'A photo is required.' }}</p>
                         <input type="file" hidden x-ref="portraitInput" accept="image/png,image/jpeg,image/webp"
                             @change="choosePortrait($event.target)">
                         <button type="button" class="rounded-xl px-4 py-2 border text-brand font-bold"
@@ -243,6 +245,17 @@
                         </button>
                         <button type="button" x-show="portrait" class="px-3 py-2 font-bold text-red-700"
                             @click="clearPortrait()">{{ __('velvet.remove') }}</button>
+                        <div x-show="portrait && selectedDesign?.studio_crop" class="space-y-2">
+                            <label class="block">{{ app()->getLocale()==='so' ? 'Weynee' : 'Zoom' }}
+                                <input type="range" min="1" max="3" step=".05" x-model.number="zoom" @change="cropPortrait()">
+                            </label>
+                            <label class="block">{{ app()->getLocale()==='so' ? 'Jiif' : 'Horizontal position' }}
+                                <input type="range" min="0" max="1" step=".01" x-model.number="offsetX" @change="cropPortrait()">
+                            </label>
+                            <label class="block">{{ app()->getLocale()==='so' ? 'Joog' : 'Vertical position' }}
+                                <input type="range" min="0" max="1" step=".01" x-model.number="offsetY" @change="cropPortrait()">
+                            </label>
+                        </div>
                         <p role="alert" class="text-red-700" x-text="photoError"></p>
                     </div>
                     <div class="space-y-4" x-show="buyerDesignFields.length">
@@ -362,6 +375,26 @@ function privateEventForm(cfg) {
         previewReady: false,
         previewError: '',
         portrait: null,
+        sourcePhoto: null, zoom: 1, offsetX: .5, offsetY: .5,
+        async cropPortrait() {
+            if (!this.sourcePhoto || !this.selectedDesign?.studio_crop) return;
+            const seq=++this.photoSeq;
+            this.processing=true;
+            try {
+                const img=this.sourcePhoto;
+                const canvas=document.createElement('canvas');
+                canvas.width=img.width;
+                canvas.height=img.height;
+                const w=img.width/this.zoom, h=img.height/this.zoom;
+                canvas.getContext('2d').drawImage(img,(img.width-w)*this.offsetX,(img.height-h)*this.offsetY,w,h,0,0,img.width,img.height);
+                const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.88));
+                if(seq!==this.photoSeq) return;
+                if(!blob) throw Error();
+                this.portrait={blob,src:canvas.toDataURL('image/jpeg',.88)};
+                this.queuePreview();
+            } catch { this.photoError=i18n.invalidPhoto; }
+            finally { if(seq===this.photoSeq) this.processing=false; }
+        },
         processing: false,
         photoSeq: 0,
         photoError: '',
@@ -374,6 +407,7 @@ function privateEventForm(cfg) {
             this.processing = false;
             this.photoError = '';
             this.portrait = null;
+            this.sourcePhoto = null;
             this.queuePreview();
         },
         attachPortrait(event) {
@@ -404,6 +438,8 @@ function privateEventForm(cfg) {
                 if (!blob) throw Error();
                 if (seq !== this.photoSeq) return;
                 this.portrait = { blob, src: canvas.toDataURL('image/jpeg', 0.88) };
+                this.sourcePhoto = canvas;
+                this.zoom=1; this.offsetX=.5; this.offsetY=.5;
                 this.queuePreview();
             } catch {
                 if (seq === this.photoSeq) this.photoError = i18n.invalidPhoto;
@@ -625,6 +661,10 @@ function privateEventForm(cfg) {
                 return true;
             }
             if (step === 2) {
+                if (this.selectedDesign?.studio_mode === 'required' && !this.portrait) {
+                    this.stepError = this.i18n.photoRequired;
+                    return false;
+                }
                 if (this.isVelvet && (this.processing || !this.previewReady)) {
                     this.stepError = this.previewError || i18n.retryPreview;
                     return false;

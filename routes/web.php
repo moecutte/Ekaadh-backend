@@ -220,7 +220,19 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->where('any', '.*')
             ->name('private-event-categories.index');
         Route::get('/invitation-designs', [AdminInvitationDesignController::class, 'index'])->name('invitation-designs.index');
+        Route::prefix('invitation-designs/studio')->name('invitation-designs.studio.')->controller(\App\Http\Controllers\Web\Admin\StudioController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'save')->name('save');
+            Route::post('/assets', 'upload')->name('upload');
+            Route::post('/preview', 'preview')->name('preview');
+            Route::get('/{id}/thumbnail', 'thumbnail')->whereUuid('id')->name('thumbnail');
+            Route::post('/{id}/archive', 'catalogArchive')->whereUuid('id')->name('archive');
+            Route::post('/{id}/restore', 'catalogRestore')->whereUuid('id')->name('restore');
+            Route::get('/assets/{hash}', 'asset')->where('hash', '[a-f0-9]{64}')->name('asset');
+            Route::get('/{id}/{version?}', 'read')->whereUuid('id')->whereNumber('version')->name('read');
+        });
         Route::get('/invitation-designs/create', [AdminInvitationDesignController::class, 'create'])->name('invitation-designs.create');
+        Route::get('/invitation-designs/create/classic', [AdminInvitationDesignController::class, 'createClassic'])->name('invitation-designs.create.classic');
         Route::post('/invitation-designs', [AdminInvitationDesignController::class, 'store'])->name('invitation-designs.store');
         Route::get('/invitation-designs/{invitationDesign}/edit', [AdminInvitationDesignController::class, 'edit'])->name('invitation-designs.edit');
         Route::get('/invitation-designs/{invitationDesign}/velvet', [AdminInvitationDesignController::class, 'velvet'])->name('invitation-designs.velvet');

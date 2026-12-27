@@ -501,7 +501,7 @@ return [
     'left_label' => 'hadhay',
     'add_another_guest' => 'Kudar marti kale',
     'upload_csv' => 'Soo geli CSV',
-    'upload_csv_hint' => 'Si wadajir ah u soo geli martida. Tiirarka: phone, name, quantity, ticket_type',
+    'upload_csv_hint' => 'Si wadajir ah u soo geli martida. Tiirarka: phone, name, quantity, ticket_type. Lambarrada WhatsApp ee caalamiga ah waa inay ku jiraan koodhka dalka, tusaale +251933511964.',
     'default_ticket_type' => 'Nooca tigidhka caadiga ah',
     'drop_csv' => 'Riix CSV ama guji si aad u baadho',
     'upload_send' => 'Soo geli oo dir',

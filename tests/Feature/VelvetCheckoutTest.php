@@ -70,6 +70,102 @@ class VelvetCheckoutTest extends TestCase
         $this->withoutVite();
     }
 
+    public function test_studio_drafts_publish_checkout_and_version_isolation(): void
+    {
+        foreach (['is_default','card_bg','header_from','header_to'] as $column) {
+            DB::statement("ALTER TABLE invitation_designs ADD COLUMN $column");
+        }
+        DB::statement('ALTER TABLE invitation_design_fields ADD COLUMN maps_to_couple');
+        $url='/admin/invitation-designs/studio';
+        $this->postJson($url,[])->assertForbidden();
+        $admin=(new User)->forceFill(['id'=>9,'role'=>'admin','status'=>'active']);
+        $this->actingAs($admin);
+        $layer=fn($kind,$y)=>[
+            'id'=>(string)\Illuminate\Support\Str::uuid(),'kind'=>$kind,'x'=>50,'y'=>$y,
+            'w'=>$kind==='qr'?300:900,'h'=>$kind==='qr'?300:165,'color'=>'#ffffff',
+            'size'=>40,'min'=>14,'font'=>'Serif','align'=>'center','style'=>'italic',
+            'fit'=>'cover','shape'=>'rectangle','opacity'=>100,'editable'=>true,
+            'hidden'=>false,'required'=>true,'locked'=>false,'wrap'=>true,
+        ];
+        $plain=[$layer('couple',300),$layer('guest',500),$layer('venue',700)];
+        $photo=[...$plain,$layer('photo',40)];
+        $doc=['name'=>'Demo Studio','audience'=>'private_invitation','tier'=>'standard','category'=>2,
+            'width'=>1080,'height'=>1512,'mode'=>'optional','paper'=>'#113344',
+            'pages'=>['plain'=>$plain,'photo'=>$photo,'plainTicket'=>[...$plain,$layer('qr',1000)],'photoTicket'=>[...$photo,$layer('qr',1000)]]];
+        $item=$this->postJson($url,['action'=>'save','doc'=>$doc])->assertOk()->json();
+        $this->assertDatabaseCount('invitation_designs',1);
+        $publish=['id'=>$item['id'],'revision'=>$item['revision'],'action'=>'publish','reviewed'=>true];
+        $bad=$doc;
+        $bad['pages']['plainTicket'][3]['y']=300;
+        $this->postJson($url,$publish+['doc'=>$bad])->assertUnprocessable();
+        $bad=$doc;
+        $bad['pages']['plain'][]=$layer('qr',1000);
+        $this->postJson($url,$publish+['doc'=>$bad])->assertUnprocessable();
+        $v1=$this->postJson($url,$publish+['doc'=>$doc])->assertOk()->json();
+        $this->postJson($url,$publish+['doc'=>$doc])->assertConflict();
+        $design=InvitationDesign::where('blade_key','studio')->firstOrFail();
+        $this->assertSame('studio-'.$item['id'].'-v1',$design->slug);
+        $this->actingAs($this->host,'sanctum');
+        foreach ([false,true] as $photo) {
+            $data=$this->payload($photo);
+            $data['invitation_design_id']=$design->id;
+            $data['ticket_design']=$design->slug;
+            $data['velvet_revision']=$design->toCatalogArray()['velvet_revision'];
+            $html=view('invitations.preview-frame',\App\Support\InvitationPreview::make($design,$data['invitation_field_values'],['velvet_has_photo'=>$photo]))->render();
+            $this->assertSame($photo,str_contains($html,VelvetGold::SLOT));
+            if ($photo) $data['velvet_photo']=base64_encode(UploadedFile::fake()->image('test.jpg',180,160)->get());
+            $id=$this->postJson('/api/v1/private-events',$data)->assertCreated()->json('event.id');
+            $event=Event::findOrFail($id);
+            $snapshot=VelvetGold::stored($event);
+            $this->assertSame($photo?'photo':'plain',$snapshot['layout']['variant']);
+            $this->getJson('/api/v1/private-events/'.$id)->assertOk()->assertJsonPath('data.velvet_preview',fn($html)=>str_contains($html,'<article data-studio'));
+        }
+        $this->actingAs($admin,'web');
+        $publish['revision']=$v1['revision'];
+        $doc['paper']='#000000';
+        $this->postJson($url,$publish+['doc'=>$doc])->assertOk()->assertJsonPath('version',2);
+        $this->assertFalse($design->fresh()->is_active);
+        $this->assertSame('#113344',VelvetGold::stored($event)['layout']['studio']['paper']);
+
+        // The customer's old release still owns the view, share image and entry PDF.
+        $event->update(['status'=>'published']);
+        $orderId=DB::table('orders')->insertGetId(['event_id'=>$event->id,'status'=>'paid']);
+        $itemId=DB::table('order_items')->insertGetId(['order_id'=>$orderId]);
+        $inviteId=DB::table('event_invitations')->insertGetId([
+            'event_id'=>$event->id,'order_id'=>$orderId,'status'=>'active',
+        ]);
+        $ticketId=DB::table('tickets')->insertGetId([
+            'event_id'=>$event->id,'order_item_id'=>$itemId,'invitation_id'=>$inviteId,
+            'status'=>'valid','ticket_code'=>'EKD-DEMO-06','holder_name'=>'Demo Guest',
+        ]);
+        $ticket=\App\Models\Ticket::with(['event','orderItem.order'])->findOrFail($ticketId);
+        $links=(new \App\Http\Resources\TicketResource($ticket))->resolve(request())['studio_files'];
+        $this->get($links['view'])->assertOk()->assertSee('data-theme=',false)
+            ->assertSee('data-part="guest"',false)->assertSee('data-part="qr"',false)
+            ->assertSee('data-part="photo"',false);
+        $this->get(route('tickets.show', $ticket->ticket_code))->assertOk()
+            ->assertDontSee('data-part="photo"', false);
+        $this->assertStringNotContainsString('data-part="qr"', $html);
+        $this->get($links['share'])->assertOk()->assertHeader('Content-Type','image/png');
+        $this->get($links['pdf'])->assertOk()->assertHeader('Content-Type','application/pdf');
+        $this->get(str_replace('/pdf?', '/share?', $links['pdf']))->assertForbidden();
+        DB::table('event_invitations')->where('id',$inviteId)->update(['status'=>'revoked']);
+        $this->get($links['pdf'])->assertNotFound();
+        $this->travel(3)->hours();
+        $this->get($links['view'])->assertForbidden();
+        $this->travelBack();
+
+        $doc['audience']='public_event';
+        $doc['mode']='none';
+        $doc['pages']=['plainTicket'=>[$layer('title',30),$layer('guest',300),$layer('status',600),$layer('qr',950)]];
+        $this->postJson($url,['action'=>'publish','reviewed'=>true,'doc'=>$doc])->assertOk();
+        $public=InvitationDesign::defaultPublic();
+        $this->assertSame('studio',$public->blade_key);
+        $proof=\App\Support\InvitationPreview::make($public);
+        $this->assertStringContainsString('data-part="guest"',view('tickets.partials.designed-card',$proof)->render());
+        $this->assertStringContainsString('data-part="guest"',view('tickets.partials.designed-card',$proof+['showQr'=>false])->render());
+    }
+
     private function payload(bool $photo): array
     {
         return [
@@ -239,3 +335,4 @@ class VelvetCheckoutTest extends TestCase
         self::assertEmpty(Storage::disk('local')->allFiles());
     }
 }
+
