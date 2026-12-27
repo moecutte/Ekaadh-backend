@@ -89,7 +89,7 @@ class InvitationPreview
         $ticket->setRelation('event', $event);
 
         $catalog['field_values'] = $values;
-        if ($design->isPublicAudience()) {
+        if ($design->isPublicAudience() && $design->blade_key !== 'studio') {
             $catalog['blade_key'] = 'public';
             $catalog['id'] = 'public';
             $catalog['badge'] = $catalog['badge'] ?: 'Admit one';

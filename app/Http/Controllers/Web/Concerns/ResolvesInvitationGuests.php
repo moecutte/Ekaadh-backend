@@ -36,7 +36,7 @@ trait ResolvesInvitationGuests
                 ]);
             }
 
-            $phone = Phone::normalize($row['phone']);
+            $phone = Phone::normalizeInvite($row['phone']);
             if ($phone === '') {
                 throw ValidationException::withMessages([
                     "guests.{$i}.phone" => ['Enter a valid phone number.'],
@@ -113,7 +113,7 @@ trait ResolvesInvitationGuests
                 }
             }
 
-            $normalized = Phone::normalize($phone);
+            $normalized = Phone::normalizeInvite($phone);
             if ($normalized === '') {
                 fclose($handle);
                 throw ValidationException::withMessages([

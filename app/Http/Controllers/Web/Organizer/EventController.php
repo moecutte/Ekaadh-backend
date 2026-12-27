@@ -730,7 +730,7 @@ class EventController extends Controller
 
         $guests = [];
         foreach ($data['invites'] ?? [] as $row) {
-            $phone = Phone::normalize((string) ($row['phone'] ?? ''));
+            $phone = Phone::normalizeInvite((string) ($row['phone'] ?? ''));
             if ($phone === '') {
                 continue;
             }

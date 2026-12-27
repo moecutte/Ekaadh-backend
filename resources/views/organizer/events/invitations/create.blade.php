@@ -61,7 +61,7 @@
         @csrf
         <input type="hidden" name="channel" :value="channel">
         <h3 class="text-sm font-bold">Upload CSV</h3>
-        <p class="text-[11px] text-mute">Columns: phone, name, quantity, ticket_type. Limited by {{ $guestSlots }} seats left.</p>
+        <p class="text-[11px] text-mute">Columns: phone, name, quantity, ticket_type. International WhatsApp numbers need a country code, for example +251933511964. Limited by {{ $guestSlots }} seats left.</p>
         <select name="default_ticket_type_id" required class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm">
             @foreach($event->ticketTypes as $type)
                 <option value="{{ $type->id }}">{{ $type->name }} — {{ $type->remaining() }} left</option>

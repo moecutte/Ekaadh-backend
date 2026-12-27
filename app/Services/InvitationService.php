@@ -62,7 +62,7 @@ class InvitationService
 
         DB::transaction(function () use ($event, $guests, $channel, &$invitations) {
             foreach ($guests as $index => $guest) {
-                $phone = Phone::normalize($guest['phone'] ?? '');
+                $phone = Phone::normalizeInvite($guest['phone'] ?? '');
                 if ($phone === '') {
                     throw ValidationException::withMessages([
                         "guests.{$index}.phone" => ['Enter a valid phone number.'],
@@ -224,7 +224,7 @@ class InvitationService
         $guests = [];
 
         foreach ($rows as $row) {
-            $phone = Phone::normalize((string) ($row['phone'] ?? ''));
+            $phone = Phone::normalizeInvite((string) ($row['phone'] ?? ''));
             if ($phone === '') {
                 continue;
             }

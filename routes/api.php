@@ -46,6 +46,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware('throttle:tickets')->group(function () {
         Route::get('/orders/{orderNumber}', [CheckoutController::class, 'show']);
         Route::get('/tickets/{code}', [TicketController::class, 'show']);
+        Route::get('/tickets/{code}/studio/{format}', [TicketController::class, 'studio'])
+            ->middleware('signed:relative')->whereIn('format', ['view', 'pdf', 'share'])->name('studio.ticket');
     });
 
     Route::middleware('auth:sanctum')->group(function () {

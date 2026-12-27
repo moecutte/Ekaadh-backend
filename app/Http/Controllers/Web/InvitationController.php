@@ -94,7 +94,9 @@ class InvitationController extends Controller
     public function pdf(string $token, string $code): Response
     {
         $data = $this->guestTicket($token, $code);
-        $pdf = Pdf::loadView('tickets.velvet-pdf', $data)->setPaper([0, 0, 420, 816], 'portrait');
+        $pdf = isset($data['velvet']['layout']['studio'])
+            ? \App\Support\StudioRenderer::ticketPdf($data['ticket'], $data['velvet'], $data['qrDataUri'])
+            : Pdf::loadView('tickets.velvet-pdf', $data)->setPaper([0, 0, 420, 816], 'portrait');
 
         return $pdf->download('Ekaadh-'.$data['ticket']->ticket_code.'.pdf')
             ->header('Cache-Control', 'private, no-store');

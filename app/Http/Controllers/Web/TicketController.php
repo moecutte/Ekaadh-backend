@@ -265,6 +265,9 @@ class TicketController extends Controller
         $invitationUrl = $ticket->invitation?->publicUrl();
 
         $design = \App\Support\TicketDesigns::resolveForEvent($ticket->event);
+        if (($design['blade_key'] ?? '') === 'studio' && $ticket->event->is_private) {
+            $design['velvet'] = $this->shortCodeLayout($ticket, $design);
+        }
         $design['field_values'] = \App\Support\InvitationDateFields::applyToValues(
             $design['fields'] ?? [],
             $ticket->event?->invitation_field_values ?? ($design['field_values'] ?? []),
@@ -273,6 +276,15 @@ class TicketController extends Controller
         );
 
         return view('tickets.show', compact('ticket', 'payload', 'qrImage', 'invitationUrl', 'design'));
+    }
+
+    // Personal portraits are available through the guest token or signed app view only.
+    private function shortCodeLayout(Ticket $ticket, array $design): array
+    {
+        $stored = \App\Support\VelvetGold::stored($ticket->event);
+        $doc = $stored['layout']['studio'] ?? \App\Support\InvitationStudio::release($design['id']);
+
+        return ['layout'=>['studio'=>$doc, 'variant'=>isset($doc['pages']['plainTicket']) ? 'plain' : 'photo']];
     }
 
     public function pdf(string $code): Response
@@ -285,6 +297,10 @@ class TicketController extends Controller
         $qrDataUri = $this->qr->pngDataUri($ticket->ticket_code, 400);
 
         $design = \App\Support\TicketDesigns::resolveForEvent($ticket->event);
+        if (($design['blade_key']??'')==='studio') {
+            $snapshot = $this->shortCodeLayout($ticket, $design);
+            return \App\Support\StudioRenderer::ticketPdf($ticket,$snapshot,$qrDataUri)->download('Ekaadh-'.$ticket->ticket_code.'.pdf');
+        }
         $design['field_values'] = \App\Support\InvitationDateFields::applyToValues(
             $design['fields'] ?? [],
             $ticket->event?->invitation_field_values ?? ($design['field_values'] ?? []),
@@ -416,3 +432,4 @@ class TicketController extends Controller
         }
     }
 }
+

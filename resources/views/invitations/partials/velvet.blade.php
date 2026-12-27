@@ -1,3 +1,6 @@
+@if(isset($velvet['layout']['studio']))
+    @include('invitations.partials.studio', ['snapshot'=>$velvet, 'qr'=>$entryQr??null, 'entry'=>!empty($entryQr)])
+@else
 @php
     $settings = $velvet['layout'];
     $isEntry = !empty($entryQr);
@@ -89,3 +92,4 @@
 @endif
 </article>
 </div>
+@endif

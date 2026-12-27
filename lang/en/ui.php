@@ -501,7 +501,7 @@ return [
     'left_label' => 'left',
     'add_another_guest' => 'Add another guest',
     'upload_csv' => 'Upload CSV',
-    'upload_csv_hint' => 'Bulk-import guests. Columns: phone, name, quantity, ticket_type',
+    'upload_csv_hint' => 'Bulk-import guests. Columns: phone, name, quantity, ticket_type. International WhatsApp numbers need a country code, for example +251933511964.',
     'default_ticket_type' => 'Default ticket type',
     'drop_csv' => 'Drop CSV or click to browse',
     'upload_send' => 'Upload & send',

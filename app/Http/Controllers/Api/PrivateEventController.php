@@ -315,7 +315,7 @@ class PrivateEventController extends Controller
                     "guests.{$i}.ticket_type_id" => ['Invalid ticket type for this event.'],
                 ]);
             }
-            $phone = Phone::normalize($row['phone']);
+            $phone = Phone::normalizeInvite($row['phone']);
             if ($phone === '') {
                 throw ValidationException::withMessages([
                     "guests.{$i}.phone" => ['Enter a valid phone number.'],

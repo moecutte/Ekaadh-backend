@@ -66,8 +66,9 @@ class TicketDeliveryService
             }
         }
 
-        $sendSms = $channel === null || $channel === 'sms';
-        $sendWhatsApp = $channel === null || $channel === 'whatsapp';
+        $international = filled($invitation->guest_phone) && ! \App\Support\Phone::isSomali($invitation->guest_phone);
+        $sendSms = ($channel === null || $channel === 'sms') && ! $international;
+        $sendWhatsApp = $channel === null || $channel === 'whatsapp' || $international;
 
         $smsStatus = $sendSms
             ? $this->deliverSms($invitation->guest_phone, $body)
@@ -266,6 +267,14 @@ class TicketDeliveryService
     {
         if (! $phone) {
             Log::info('SMS skipped (no phone)');
+
+            return 'skipped';
+        }
+
+        if (! \App\Support\Phone::isSomali($phone)) {
+            Log::info('SMS skipped (international phone uses WhatsApp)', [
+                'phone' => $this->redactPhone($phone),
+            ]);
 
             return 'skipped';
         }

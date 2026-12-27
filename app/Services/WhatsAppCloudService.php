@@ -48,7 +48,7 @@ class WhatsAppCloudService
             throw new RuntimeException('WhatsApp template name is required.');
         }
 
-        $to = Phone::internationalDigits($toE164);
+        $to = Phone::whatsappDigits($toE164);
         if ($to === '') {
             $to = preg_replace('/\D+/', '', $toE164) ?? '';
         }

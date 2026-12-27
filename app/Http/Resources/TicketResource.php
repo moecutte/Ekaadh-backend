@@ -21,8 +21,17 @@ class TicketResource extends JsonResource
             : true;
 
         $invitationDesign = null;
+        $design = $event ? TicketDesigns::resolveForEvent($event) : [];
+        $files = [];
+        if (($design['blade_key'] ?? '') === 'studio' && $this->status === 'valid') {
+            foreach ($event->is_private ? ['view', 'pdf', 'share'] : ['view', 'pdf'] as $format) {
+                $files[$format] = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+                    'studio.ticket', now()->addHours(2), ['code'=>$this->ticket_code, 'format'=>$format], absolute:false
+                );
+            }
+        }
         if ($event?->is_private) {
-            $design = TicketDesigns::resolveForEvent($event);
+
             $invitationDesign = [
                 'render_mode' => $design['render_mode'] ?? 'blade',
                 'graphic_url' => (($design['render_mode'] ?? '') === 'overlay') ? ($design['graphic_url'] ?? null) : null,
@@ -69,6 +78,7 @@ class TicketResource extends JsonResource
                     : null,
             ] : null,
             'invitation_design' => $invitationDesign,
+            'studio_files' => $files ?: null,
             'order_number' => $order?->order_number,
         ];
     }

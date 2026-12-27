@@ -1,7 +1,73 @@
 @once
+@if(empty($embedded))
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+@endif
 <style>
 .inv-env-stage { max-width: 420px; }
+.inv-env:not(.is-open) .studio-wrap{height:320px}
+.studio-wrap .inv-env-flap-face{background:linear-gradient(155deg,var(--env-accent),var(--env-paper) 86%)!important}
+.studio-wrap .inv-env-seal-wax{background:linear-gradient(140deg,var(--env-accent),var(--env-accent));box-shadow:inset 1px 3px 9px #fff6,inset -3px -4px 7px #0003,0 0 0 3px var(--env-paper),0 0 0 5px var(--env-accent),0 9px 16px #0005}
+.studio-wrap .inv-env-seal-wax:before{border-color:var(--seal-ink);opacity:.45}
+.studio-wrap .inv-env-seal-icon{color:var(--seal-ink);font-size:34px}
+.studio-wrap .inv-env-cta>span:not(:last-child){color:var(--env-ink)!important;display:block}
+.studio-wrap .inv-env-cta>span:first-child{font:700 10px/1.3 sans-serif;letter-spacing:.18em;text-transform:uppercase}
+.studio-wrap .inv-env-cta>span:nth-child(2){font:600 clamp(13px,4.5cqw,17px)/1.19 Georgia,serif!important;text-wrap:balance;margin:5px auto}
+.studio-wrap .inv-env-cta>span:last-child{display:inline-block;padding:6px 14px;background:#fff;border-radius:20px;font:700 11px/1.2 sans-serif;margin-top:5px}
+.studio-wrap .inv-env-cta{width:78%;animation:none}
+.studio-wrap .inv-env-cta>span:first-child{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.studio-wrap .inv-env-seal{top:29%}
+.studio-wrap .inv-env-cta>span:nth-child(2){max-height:5em;overflow:auto;pointer-events:auto}
+.inv-env.is-done .studio-wrap{max-height:none}
+.studio-wrap .inv-env-hit{padding-bottom:19px}
+.studio-wrap[data-lined] .inv-env-flap-face{background:linear-gradient(0deg,#0003,transparent 40%),var(--liner) center top/100% 235%!important}
+.studio-wrap[data-lined] .inv-env-front{background:linear-gradient(90deg,transparent,var(--env-paper) 23% 77%,transparent),var(--liner) center bottom/100% 180%!important}
+.studio-wrap[data-lined] .inv-env-front svg{opacity:.23}
+.studio-wrap[data-lined] .inv-env-cta{background:var(--env-paper);border-radius:12px;padding:5px 7px;box-shadow:0 0 15px 7px var(--env-paper)}
+.studio-wrap[data-lined] .inv-env-hit{padding-bottom:12px}
+.studio-wrap[data-lined] .inv-env-seal{top:30%}
+@media (prefers-reduced-motion:no-preference){
+    .inv-env.is-open .studio-wrap[data-fold="1"] .inv-env-flap{transform:perspective(870px) rotateY(-156deg);transform-origin:left}
+    .inv-env.is-open .studio-wrap[data-fold="2"] .inv-env-flap{transform:perspective(870px) rotateY(156deg);transform-origin:right}
+    .inv-env.is-open .studio-wrap[data-fold="3"] .inv-env-flap{transform:translateY(-110%) rotate(var(--turn))}
+    .inv-env.is-open .studio-wrap[data-fold="4"] .inv-env-flap{transform:scale(.02) rotate(120deg);transform-origin:center bottom}
+    .inv-env.is-open .studio-wrap[data-fold="5"] .inv-env-flap{transform:translateX(115%) rotate(28deg)}
+    .inv-env.is-open .studio-wrap[data-fold="6"] .inv-env-flap{transform:translateX(-115%) rotate(-28deg)}
+    .inv-env.is-open .studio-wrap[data-lined] .inv-env-flap{opacity:0;transition:transform calc(var(--speed)*.47) var(--env-ease),opacity calc(var(--speed)*.17) ease calc(var(--speed)*.31)}
+
+    .inv-env.is-open .studio-wrap{transition:max-height calc(var(--speed)*.55) ease calc(var(--speed)*.35),background-color .45s ease .45s,box-shadow .6s}
+    .inv-env.is-open .studio-wrap .inv-env-flap{transform-origin:var(--hinge);transform:perspective(850px) rotateZ(var(--fold)) rotateX(-175deg);transition-duration:calc(var(--speed)*.46)}
+    .inv-env.is-open .studio-wrap .inv-env-seal{transform:translate(calc(var(--dx)*.4),calc(var(--dy)*-.3)) rotate(calc(var(--turn)*8)) scale(.1)}
+    .inv-env.is-open .studio-wrap .inv-env-front{transition:opacity calc(var(--speed)*.32) ease calc(var(--speed)*.48),transform calc(var(--speed)*.46) ease calc(var(--speed)*.45);transform:translate(calc(var(--dx)*-.6),48%) rotate(calc(var(--turn)*-.65))}
+    .inv-env.is-open:not(.is-done) .studio-wrap .inv-env-letter{transition:none;animation:studio-reveal var(--speed) cubic-bezier(.19,.79,.3,1) both}
+    @keyframes ek-glint {
+        from {transform:translateX(-140%) skewX(-18deg)}
+        to {transform:translateX(145%) skewX(-18deg)}
+    }
+    .studio-wrap .inv-env-flap-face::after {
+        content:"";display:block;height:100%;background:linear-gradient(90deg, transparent 30%,#ffffff36 50%,transparent 70%);
+        animation:ek-glint 2.8s ease-in-out .25s both;
+    }
+    .studio-wrap .inv-env-seal-wax {
+        background:radial-gradient(ellipse at 32% 15%,#fff7,transparent 40%),linear-gradient(125deg,#0002,transparent 48%,#0003),var(--env-accent)
+    }
+    .inv-env.is-open:not(.is-done) .studio-wrap .inv-env-letter::after {
+        content:"";position:absolute;inset:0;pointer-events:none;
+        background:linear-gradient(90deg,transparent 36%,#fff3 48%,transparent 64%);
+        animation:ek-glint calc(var(--speed)*.53) ease-out calc(var(--speed)*.46) both
+    }
+    @keyframes ek-bloom {
+        from {opacity:0;translate:0 8%;filter:blur(3px)}
+        to {translate:0 0;filter:blur(0)}
+    }
+    .inv-env.is-open:not(.is-done) .studio-wrap [data-part]:is([data-part="guest"],[data-part="couple"],[data-part="photo"],[data-part="title"],[data-part="field"],[data-part="date"],[data-part="venue"]) {
+        animation:ek-bloom calc(var(--speed)*.24) ease-out calc(var(--speed)*.40 + var(--arrival)*.65) backwards
+    }
+    @keyframes studio-reveal{
+        0%,31%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--turn)) scale(var(--shrink))}
+        67%{opacity:1;transform:translate(calc(var(--dx)*-.05),-4px) rotate(calc(var(--turn)*-.14)) scale(1.01)}
+        100%{opacity:1;transform:none}
+    }
+}
 .inv-env {
     --env-ease: cubic-bezier(.22, 1, .36, 1);
     position: relative;
@@ -205,7 +271,8 @@ document.addEventListener('click', function (e) {
     e.stopPropagation();
     env.classList.add('is-open');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    env.openTimer = window.setTimeout(function () { env.classList.add('is-done'); }, reduced ? 650 : 1500);
+    const duration = Number(env.querySelector('.studio-wrap')?.dataset.duration || 1500);
+    env.openTimer = window.setTimeout(function () { env.classList.add('is-done'); }, reduced ? 650 : duration);
 }, true);
 document.addEventListener('mousedown', function (e) {
     const hit = e.target.closest('.inv-env-hit, .js-open-envelope');
@@ -217,3 +284,5 @@ document.addEventListener('mousedown', function (e) {
 }, true);
 </script>
 @endonce
+
+

@@ -75,6 +75,11 @@ class InvitationDesign extends Model
     protected static function booted(): void
     {
         static::saving(function (InvitationDesign $design) {
+            // Studio releases use an immutable document ID, independent of the display name.
+            if ($design->blade_key === 'studio') {
+                \App\Support\InvitationStudio::path($design->slug ?? '');
+                return;
+            }
             $hasAudience = Schema::hasColumn($design->getTable(), 'audience');
 
             if ($hasAudience && blank($design->audience)) {
@@ -354,6 +359,7 @@ class InvitationDesign extends Model
     public function toCatalogArray(): array
     {
         $copy = $this->bladeCopy();
+        $studio = $this->blade_key === 'studio' ? \App\Support\InvitationStudio::release($this->slug) : null;
 
         return [
             'id' => $this->slug,
@@ -380,7 +386,10 @@ class InvitationDesign extends Model
             'border' => $this->border_color ?? '#e2e8f0',
             'render_mode' => $this->render_mode,
             'blade_key' => $this->blade_key,
-            'velvet_revision' => \App\Support\VelvetGold::supports($this)
+            'studio_mode' => $studio['mode'] ?? null,
+            'studio_ratio' => $studio ? $studio['width'] / $studio['height'] : null,
+            'studio_crop' => $studio && (collect($studio['pages']['photo']??[])->firstWhere('kind','photo')['crop']??true),
+            'velvet_revision' => ($studio['mode'] ?? null) !== 'none' && \App\Support\VelvetGold::supports($this)
                 ? \App\Support\VelvetGold::revision(\App\Support\VelvetGold::layouts($this)) : null,
             'graphic_path' => $this->graphic_path,
             'graphic_url' => $this->graphic_url,
@@ -426,7 +435,15 @@ class InvitationDesign extends Model
 
     public static function defaultPublic(): ?self
     {
-        return static::query()
+        $classic = static::query()
+            ->active()
+            ->publicEvents()
+            ->where('blade_key', 'public')
+            ->orderByDesc('is_default')
+            ->ordered()
+            ->first();
+
+        return $classic ?: static::query()
             ->active()
             ->publicEvents()
             ->orderByDesc('is_default')
