@@ -105,20 +105,30 @@ class EventController extends Controller
 
     public function approve(Request $request, Event $event): RedirectResponse
     {
+        return $this->approveAs($request, $event, Event::STATUS_PUBLISHED);
+    }
+
+    public function approveInviteOnly(Request $request, Event $event): RedirectResponse
+    {
+        return $this->approveAs($request, $event, Event::STATUS_INVITE_ONLY);
+    }
+
+    private function approveAs(Request $request, Event $event, string $status): RedirectResponse
+    {
         $data = $request->validate([
             'charges' => ['nullable', 'in:default,free'],
         ]);
         $waive = ($data['charges'] ?? 'default') === 'free';
 
         $payload = [
-            'status' => 'published',
+            'status' => $status,
             'platform_charges_waived' => $waive,
         ];
 
         if ($waive && $event->isFreeEvent()) {
             $payload['package_paid_at'] = $event->package_paid_at ?: now();
         } elseif ($event->isFreeEvent() && ! $waive) {
-            // Organizer must pay capacity fee after publish.
+            // Organizer must pay capacity fee after approval.
             $payload['package_paid_at'] = null;
         }
 
@@ -126,19 +136,24 @@ class EventController extends Controller
         $event = $event->fresh(['ticketTypes', 'organizer.user']);
 
         $extra = '';
-        if ($event->isPubliclyBookable()) {
+        if ($event->canSendInvitationsNow()) {
             $extra = $this->flushInvitesNote($event);
         }
 
+        $inviteOnly = $status === Event::STATUS_INVITE_ONLY;
         $chargeNote = $waive
-            ? ' Platform charges waived (free of charge). Event is live.'
+            ? ($inviteOnly
+                ? ' Platform charges waived (free of charge). Invite-only event is ready.'
+                : ' Platform charges waived (free of charge). Event is live.')
             : ($event->needsPackagePayment()
-                ? ' Organizer must pay $'.number_format($event->freeEventChargeAmount(), 2).' before the event goes live.'
+                ? ' Organizer must pay $'.number_format($event->freeEventChargeAmount(), 2).($inviteOnly
+                    ? ' before invitations can be sent.'
+                    : ' before the event goes live.')
                 : ' Default platform charges apply.');
 
-        $this->notifyOrganizerEventStatus($event, 'published');
+        $this->notifyOrganizerEventStatus($event, $status);
 
-        return back()->with('success', "Published {$event->title}.".$chargeNote.$extra);
+        return back()->with('success', ($inviteOnly ? "Set {$event->title} to invite only." : "Published {$event->title}.").$chargeNote.$extra);
     }
 
     public function reject(Event $event): RedirectResponse
@@ -159,12 +174,12 @@ class EventController extends Controller
     public function updateStatus(Request $request, Event $event): RedirectResponse
     {
         $data = $request->validate([
-            'status' => ['required', 'in:draft,pending_review,published,completed,cancelled'],
+            'status' => ['required', 'in:'.implode(',', Event::STATUSES)],
             'charges' => ['nullable', 'in:default,free'],
         ]);
 
         $payload = ['status' => $data['status']];
-        if ($data['status'] === 'published' && array_key_exists('charges', $data) && $data['charges'] !== null) {
+        if (in_array($data['status'], Event::LIVE_STATUSES, true) && array_key_exists('charges', $data) && $data['charges'] !== null) {
             $waive = $data['charges'] === 'free';
             $payload['platform_charges_waived'] = $waive;
             if ($event->isFreeEvent()) {
@@ -176,18 +191,20 @@ class EventController extends Controller
         $event = $event->fresh(['ticketTypes', 'organizer.user']);
         $extra = '';
 
-        if ($data['status'] === 'published') {
-            if ($event->isPubliclyBookable()) {
+        if (in_array($data['status'], Event::LIVE_STATUSES, true)) {
+            if ($event->canSendInvitationsNow()) {
                 $extra = $this->flushInvitesNote($event);
             }
             if (array_key_exists('platform_charges_waived', $payload)) {
                 $extra .= $payload['platform_charges_waived']
                     ? ' Platform charges waived (free of charge).'
                     : ($event->needsPackagePayment()
-                        ? ' Organizer must pay $'.number_format($event->freeEventChargeAmount(), 2).' before the event goes live.'
+                        ? ' Organizer must pay $'.number_format($event->freeEventChargeAmount(), 2).($data['status'] === Event::STATUS_INVITE_ONLY
+                            ? ' before invitations can be sent.'
+                            : ' before the event goes live.')
                         : ' Default platform charges apply.');
             }
-            $this->notifyOrganizerEventStatus($event, 'published');
+            $this->notifyOrganizerEventStatus($event, $data['status']);
         } elseif (in_array($data['status'], ['cancelled', 'completed'], true)) {
             $this->notifyOrganizerEventStatus($event, $data['status']);
         }
@@ -219,12 +236,15 @@ class EventController extends Controller
             return;
         }
 
-        if ($status === 'published' && $event->needsPackagePayment()) {
+        if (in_array($status, Event::LIVE_STATUSES, true) && $event->needsPackagePayment()) {
             $amount = number_format($event->freeEventChargeAmount(), 2);
+            $liveHint = $status === Event::STATUS_INVITE_ONLY
+                ? "Pay \${$amount} to send invitations."
+                : "Pay \${$amount} to make it live.";
             app(PanelNotifier::class)->toUser(
                 $user,
                 'Event approved — payment required',
-                "{$event->title} was approved. Pay \${$amount} to make it live.",
+                "{$event->title} was approved. {$liveHint}",
                 'event_payment_required',
                 route('organizer.events.pay', $event),
                 ['event_id' => (string) $event->id],
@@ -235,6 +255,7 @@ class EventController extends Controller
 
         [$title, $body, $kind] = match ($status) {
             'published' => ['Event published', "{$event->title} is now live.", 'event_published'],
+            'invite_only' => ['Event is invite only', "{$event->title} is hidden from the public website. You can send private invitations.", 'event_invite_only'],
             'completed' => ['Event completed', "{$event->title} was marked completed.", 'event_completed'],
             default => ['Event cancelled', "{$event->title} was cancelled.", 'event_cancelled'],
         };

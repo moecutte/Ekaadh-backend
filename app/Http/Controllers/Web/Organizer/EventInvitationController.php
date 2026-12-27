@@ -51,7 +51,7 @@ class EventInvitationController extends Controller
     public function create(Event $event): View|RedirectResponse
     {
         $this->authorizeEvent($event);
-        abort_unless($event->status === 'published', 404);
+        abort_unless($event->allowsInvitations(), 404);
 
         $slots = $event->complimentaryGuestSlotsLeft();
         if ($slots < 1) {
@@ -70,7 +70,7 @@ class EventInvitationController extends Controller
     public function store(Request $request, Event $event): RedirectResponse
     {
         $this->authorizeEvent($event);
-        abort_unless($event->status === 'published', 404);
+        abort_unless($event->allowsInvitations(), 404);
 
         $slots = $event->complimentaryGuestSlotsLeft();
         if ($slots < 1) {
@@ -106,8 +106,8 @@ class EventInvitationController extends Controller
             return back()->with('error', $result['error']);
         }
 
-        if ($event->status !== 'published') {
-            return back()->with('error', 'Queued invitations send automatically after the event is published.');
+        if (! $event->allowsInvitations()) {
+            return back()->with('error', 'Queued invitations send automatically after the event is published or set to invite only.');
         }
 
         return back()->with('error', 'No queued invitations to send.');

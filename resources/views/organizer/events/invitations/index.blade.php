@@ -2,7 +2,7 @@
 @section('title', 'Guests — '.$event->title)
 @section('heading', 'Complimentary guests')
 @section('actions')
-    @if($event->status === 'published' && $guestSlots > 0)
+    @if($event->allowsInvitations() && $guestSlots > 0)
         <a href="{{ route('organizer.events.invitations.create', $event) }}" class="inline-flex items-center gap-1.5 px-4 py-2 bg-brand text-white text-sm font-bold rounded-xl hover:bg-brand-dark">+ Send invitations</a>
     @endif
 @endsection
@@ -20,7 +20,7 @@
         <h2 class="text-lg font-extrabold mt-1">{{ $event->title }}</h2>
         <p class="text-xs text-mute mt-1">{{ $remaining }} seats left · {{ $sold }}/{{ $capacity }} issued (sales + comps)</p>
         <p class="text-xs text-mute mt-1">{{ $guestUsed }} complimentary guest(s) sent. Complimentary seats come from the same ticket capacity as public sales.</p>
-        @if($guestSlots < 1 && $event->status === 'published')
+        @if($guestSlots < 1 && $event->allowsInvitations())
             <p class="text-xs text-amber-700 mt-1">No seats left. Revoke an invitation or wait for returns to free capacity.</p>
         @endif
     </div>
@@ -32,10 +32,10 @@
             <div>
                 <p class="text-sm font-bold text-ink">{{ $queued }} invitation(s) queued</p>
                 <p class="text-xs text-mute mt-1">
-                    @if($event->status === 'published')
+                    @if($event->allowsInvitations())
                         These guests were added when you created the event but were not sent yet.
                     @else
-                        They will send automatically after an admin publishes this event.
+                        They will send automatically after the event is published or set to invite only.
                     @endif
                 </p>
                 <ul class="mt-2 text-xs text-ink space-y-0.5">
@@ -44,7 +44,7 @@
                     @endforeach
                 </ul>
             </div>
-            @if($event->status === 'published')
+            @if($event->allowsInvitations())
                 <form method="POST" action="{{ route('organizer.events.invitations.flush', $event) }}">
                     @csrf
                     <button class="px-4 py-2 rounded-xl bg-brand text-white text-xs font-bold">Send queued now</button>
@@ -115,10 +115,10 @@
                 <tr>
                     <td colspan="5" class="px-4 py-12 text-center text-mute">
                         No invitations sent yet.
-                        @if($event->status === 'published' && $guestSlots > 0)
+                        @if($event->allowsInvitations() && $guestSlots > 0)
                             <a href="{{ route('organizer.events.invitations.create', $event) }}" class="text-brand font-bold">Send the first batch</a>
-                        @elseif($event->status !== 'published')
-                            Add guests on the event form — they send after the event is published.
+                        @elseif(! $event->allowsInvitations())
+                            Add guests on the event form — they send after the event is published or set to invite only.
                         @endif
                     </td>
                 </tr>

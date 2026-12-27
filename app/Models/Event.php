@@ -11,6 +11,34 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Event extends Model
 {
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_PENDING_REVIEW = 'pending_review';
+
+    public const STATUS_INVITE_ONLY = 'invite_only';
+
+    public const STATUS_PUBLISHED = 'published';
+
+    public const STATUS_COMPLETED = 'completed';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
+    /** @var list<string> */
+    public const STATUSES = [
+        self::STATUS_DRAFT,
+        self::STATUS_PENDING_REVIEW,
+        self::STATUS_INVITE_ONLY,
+        self::STATUS_PUBLISHED,
+        self::STATUS_COMPLETED,
+        self::STATUS_CANCELLED,
+    ];
+
+    /** @var list<string> */
+    public const LIVE_STATUSES = [
+        self::STATUS_PUBLISHED,
+        self::STATUS_INVITE_ONLY,
+    ];
+
     protected $fillable = [
         'organizer_id',
         'owner_user_id',
@@ -201,14 +229,32 @@ class Event extends Model
     {
         return $this->isFreeEvent()
             && ! $this->is_private
-            && $this->status === 'published'
+            && $this->allowsInvitations()
             && ! $this->packageIsPaid()
             && $this->freeEventChargeAmount() > 0;
     }
 
+    public function allowsInvitations(): bool
+    {
+        return in_array($this->status, self::LIVE_STATUSES, true);
+    }
+
+    public function canSendInvitationsNow(): bool
+    {
+        if (! $this->allowsInvitations()) {
+            return false;
+        }
+
+        if ($this->isFreeEvent() && ! $this->is_private && ! $this->packageIsPaid()) {
+            return false;
+        }
+
+        return true;
+    }
+
     public function isPubliclyBookable(): bool
     {
-        if ($this->status !== 'published' || $this->is_private) {
+        if ($this->status !== self::STATUS_PUBLISHED || $this->is_private) {
             return false;
         }
 
@@ -395,13 +441,18 @@ class Event extends Model
 
     public function scopePublished($query)
     {
-        return $query->where('status', 'published');
+        return $query->where('status', self::STATUS_PUBLISHED);
     }
 
-    /** Public browse / purchase listings (excludes private invite-only events). */
+    public function scopeLiveForGuests($query)
+    {
+        return $query->whereIn('status', self::LIVE_STATUSES);
+    }
+
+    /** Public browse / purchase listings (excludes private and invite-only events). */
     public function scopePublicListing($query)
     {
-        return $query->where('status', 'published')
+        return $query->where('status', self::STATUS_PUBLISHED)
             ->where('is_private', false)
             ->where(function ($q) {
                 $q->where('pricing_type', '!=', 'free')

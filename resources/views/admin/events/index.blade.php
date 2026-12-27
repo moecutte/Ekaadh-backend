@@ -35,7 +35,7 @@
             <label class="text-[11px] font-bold uppercase text-mute block mb-1">Status</label>
             <select name="status" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
                 <option value="">All statuses</option>
-                @foreach(['draft','pending_review','published','completed','cancelled'] as $s)
+                @foreach(($isPrivateTab ? ['draft','pending_review','published','completed','cancelled'] : ['draft','pending_review','invite_only','published','completed','cancelled']) as $s)
                     <option value="{{ $s }}" @selected(request('status')===$s)>{{ str_replace('_',' ', $s) }}</option>
                 @endforeach
             </select>
@@ -141,7 +141,7 @@
                             <form method="POST" action="{{ route('admin.events.status', $event) }}" class="flex items-center gap-1">
                                 @csrf
                                 <select name="status" class="rounded-lg border border-slate-200 px-2 py-1 text-xs" onchange="this.form.submit()">
-                                    @foreach(['draft','pending_review','published','completed','cancelled'] as $s)
+                                    @foreach(($isPrivateTab ? ['draft','pending_review','published','completed','cancelled'] : ['draft','pending_review','invite_only','published','completed','cancelled']) as $s)
                                         <option value="{{ $s }}" @selected($event->status===$s)>{{ str_replace('_',' ', $s) }}</option>
                                     @endforeach
                                 </select>
@@ -157,14 +157,17 @@
                                             <option value="free">Free of charge</option>
                                         </select>
                                         <button class="px-2.5 py-1 rounded-lg bg-brand text-white text-xs font-bold">Publish</button>
+                                        @unless($isPrivateTab)
+                                            <button type="submit" formaction="{{ route('admin.events.approve-invite-only', $event) }}" class="px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 text-xs font-bold">Invite only</button>
+                                        @endunless
                                     </form>
                                     <form method="POST" action="{{ route('admin.events.reject', $event) }}">@csrf
                                         <button class="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 text-xs font-bold">Reject</button>
                                     </form>
-                                @elseif(! $isPrivateTab && $event->status === 'published')
+                                @elseif(! $isPrivateTab && in_array($event->status, ['published', 'invite_only'], true))
                                     <form method="POST" action="{{ route('admin.events.status', $event) }}" class="flex items-center gap-1">
                                         @csrf
-                                        <input type="hidden" name="status" value="published">
+                                        <input type="hidden" name="status" value="{{ $event->status }}">
                                         <select name="charges" class="rounded-lg border border-slate-200 px-2 py-1 text-xs bg-white" onchange="this.form.submit()" title="Platform charges">
                                             <option value="default" @selected(! $event->platformChargesWaived())>Default charges</option>
                                             <option value="free" @selected($event->platformChargesWaived())>Free of charge</option>

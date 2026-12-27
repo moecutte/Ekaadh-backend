@@ -170,7 +170,7 @@ class SendEventRemindersCommand extends Command
             ->with(['event', 'orderItem.order', 'invitation'])
             ->where('status', 'valid')
             ->whereNull($sentColumn)
-            ->whereHas('event', fn ($q) => $q->where('status', 'published'))
+            ->whereHas('event', fn ($q) => $q->liveForGuests())
             ->get()
             ->filter(function (Ticket $ticket) use ($windowStart, $windowEnd) {
                 $starts = $this->eventStartsAt($ticket);

@@ -28,9 +28,9 @@ class InvitationService
     public function issueAndSend(Event $event, array $guests, string $channel): array
     {
         $channel = $this->requireChannel($channel);
-        if ($event->status !== 'published') {
+        if (! $event->allowsInvitations()) {
             throw ValidationException::withMessages([
-                'event' => ['Publish the event before sending invitations.'],
+                'event' => ['Publish the event or set it to invite only before sending invitations.'],
             ]);
         }
 
@@ -179,7 +179,7 @@ class InvitationService
             return ['created' => 0, 'queued' => 0, 'error' => null];
         }
 
-        if ($event->status !== 'published') {
+        if (! $event->allowsInvitations()) {
             return ['created' => 0, 'queued' => count($rows), 'error' => null];
         }
 
