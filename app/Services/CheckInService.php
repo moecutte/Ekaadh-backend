@@ -53,7 +53,7 @@ class CheckInService
                 ];
             }
 
-            if (! $ticket->event || $ticket->event->status !== 'published') {
+            if (! $ticket->event || ! $ticket->event->allowsInvitations()) {
                 return [
                     'result' => 'invalid',
                     'message' => 'This event is not open for check-in.',

@@ -89,7 +89,7 @@ class TicketController extends Controller
             ->where('ticket_code', $code)->where('status', 'valid')->firstOrFail();
         $event = $ticket->event;
         $order = $ticket->orderItem?->order;
-        abort_unless($order?->status === 'paid' && $event?->status === 'published', 404);
+        abort_unless($order?->status === 'paid' && $event?->allowsInvitations(), 404);
         if ($event->is_private) {
             $invite = $ticket->invitation;
             abort_unless($invite?->status === 'active' && $invite->order_id == $order->id

@@ -7,10 +7,11 @@
 
 @section('content')
 @php
-    $statuses = ['draft', 'pending_review', 'published', 'completed', 'cancelled'];
+    $statuses = ['draft', 'pending_review', 'invite_only', 'published', 'completed', 'cancelled'];
     $statusLabels = [
         'draft' => 'Draft',
         'pending_review' => 'Under review',
+        'invite_only' => 'Invite only',
         'published' => 'Published',
         'completed' => 'Completed',
         'cancelled' => 'Cancelled',
@@ -127,7 +128,7 @@
                             <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-200">{{ __('ui.expired') }}</span>
                         @else
                         <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border
-                            {{ $event->status === 'published' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : ($event->status === 'pending_review' ? 'bg-amber-50 text-amber-700 border-amber-100' : ($event->status === 'cancelled' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-slate-50 text-slate-600 border-slate-200')) }}">
+                            {{ $event->status === 'published' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : ($event->status === 'invite_only' ? 'bg-violet-50 text-violet-700 border-violet-100' : ($event->status === 'pending_review' ? 'bg-amber-50 text-amber-700 border-amber-100' : ($event->status === 'cancelled' ? 'bg-red-50 text-red-600 border-red-100' : 'bg-slate-50 text-slate-600 border-slate-200'))) }}">
                             {{ $statusLabels[$event->status] ?? ucfirst(str_replace('_',' ',$event->status)) }}
                         </span>
                         @endif
@@ -175,7 +176,7 @@
                             @endif
                         </div>
                         @if($event->needsPackagePayment())
-                            <p class="text-[11px] text-amber-700 mt-1.5">Approved — pay to go live</p>
+                            <p class="text-[11px] text-amber-700 mt-1.5">Approved — pay {{ $event->status === 'invite_only' ? 'to send invitations' : 'to go live' }}</p>
                         @endif
                     </td>
                 </tr>

@@ -35,7 +35,7 @@ class OrganizerEventPackageService
             ]);
         }
 
-        if ($event->status !== 'published') {
+        if (! $event->allowsInvitations()) {
             throw ValidationException::withMessages([
                 'event' => ['Wait for admin approval before paying for this free event.'],
             ]);
@@ -141,8 +141,10 @@ class OrganizerEventPackageService
         if ($user) {
             app(PanelNotifier::class)->toUser(
                 $user,
-                'Free event is live',
-                "{$event->title} payment received. Your event is now live.",
+                $event->status === 'invite_only' ? 'Invite-only event is ready' : 'Free event is live',
+                $event->status === 'invite_only'
+                    ? "{$event->title} payment received. You can send private invitations now."
+                    : "{$event->title} payment received. Your event is now live.",
                 'event_published',
                 route('organizer.events.index'),
                 ['event_id' => (string) $event->id],

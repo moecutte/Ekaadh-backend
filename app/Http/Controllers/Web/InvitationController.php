@@ -79,7 +79,7 @@ class InvitationController extends Controller
             ->firstOrFail();
         $event = $invitation->event;
         $velvet = VelvetGold::stored($event);
-        abort_unless($velvet && $event->status === 'published', 404);
+        abort_unless($velvet && $event->allowsInvitations(), 404);
         $qrDataUri = $this->qr->pngDataUri($ticket->ticket_code, 480);
 
         return compact('event', 'ticket', 'velvet', 'token', 'qrDataUri');

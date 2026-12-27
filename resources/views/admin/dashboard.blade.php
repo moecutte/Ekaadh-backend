@@ -50,6 +50,7 @@
     $statusColors = [
         'draft' => 'bg-slate-50 text-mute border-slate-100',
         'pending_review' => 'bg-amber-50 text-amber-700 border-amber-100',
+        'invite_only' => 'bg-violet-50 text-violet-700 border-violet-100',
         'published' => 'bg-emerald-50 text-emerald-700 border-emerald-100',
         'completed' => 'bg-sky-50 text-sky-700 border-sky-100',
         'cancelled' => 'bg-red-50 text-red-600 border-red-100',
@@ -108,6 +109,11 @@
                                     <form method="POST" action="{{ route('admin.events.approve', $event) }}">@csrf
                                         <button class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold">Publish</button>
                                     </form>
+                                    @unless($event->is_private)
+                                        <form method="POST" action="{{ route('admin.events.approve-invite-only', $event) }}">@csrf
+                                            <button class="px-2.5 py-1.5 rounded-lg bg-violet-50 text-violet-700 text-xs font-bold">Invite only</button>
+                                        </form>
+                                    @endunless
                                 @endif
                             </div>
                         </td>

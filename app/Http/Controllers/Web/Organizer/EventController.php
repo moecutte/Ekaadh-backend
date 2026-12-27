@@ -145,7 +145,8 @@ class EventController extends Controller
         }
 
         $wantsPublish = $request->input('action') === 'publish';
-        $status = $this->resolvePublishStatus($profile, $wantsPublish);
+        $wantsInviteOnly = $request->input('action') === 'invite_only';
+        $status = $this->resolveLiveStatus($profile, $wantsPublish, $wantsInviteOnly);
 
         $event = Event::query()->create([
             'organizer_id' => $profile->id,
@@ -176,7 +177,7 @@ class EventController extends Controller
         $this->syncProgramme($event, $request);
         $this->syncGallery($event, $request);
 
-        return $this->afterSave($event->fresh(['ticketTypes']), $wantsPublish, created: true);
+        return $this->afterSave($event->fresh(['ticketTypes']), $wantsPublish || $wantsInviteOnly, created: true);
     }
 
     public function edit(Event $event): View
@@ -222,10 +223,11 @@ class EventController extends Controller
 
         $status = $event->status;
         $wantsPublish = $request->input('action') === 'publish';
+        $wantsInviteOnly = $request->input('action') === 'invite_only';
         if ($request->input('action') === 'draft') {
             $status = 'draft';
-        } elseif ($wantsPublish) {
-            $status = $this->resolvePublishStatus($profile, true);
+        } elseif ($wantsPublish || $wantsInviteOnly) {
+            $status = $this->resolveLiveStatus($profile, $wantsPublish, $wantsInviteOnly);
         }
 
         $coverImage = $this->replaceCoverImage($event, $request, 'cover_image');
@@ -251,7 +253,7 @@ class EventController extends Controller
             'is_private' => false,
             'pricing_type' => $pricingType,
             'package_id' => null,
-            'package_paid_at' => null,
+            'package_paid_at' => in_array($status, Event::LIVE_STATUSES, true) ? $event->package_paid_at : null,
             'status' => $status,
         ]);
 
@@ -264,7 +266,7 @@ class EventController extends Controller
         $this->syncProgramme($event, $request, true);
         $this->syncGallery($event, $request, true);
 
-        return $this->afterSave($event->fresh(['ticketTypes']), $wantsPublish, created: false, previousStatus: $previousStatus);
+        return $this->afterSave($event->fresh(['ticketTypes']), $wantsPublish || $wantsInviteOnly, created: false, previousStatus: $previousStatus);
     }
 
     public function orders(Request $request, Event $event): View
@@ -645,26 +647,34 @@ class EventController extends Controller
         ];
     }
 
-    private function resolvePublishStatus(OrganizerProfile $profile, bool $wantsPublish): string
+    private function resolveLiveStatus(OrganizerProfile $profile, bool $wantsPublish, bool $wantsInviteOnly): string
     {
-        if (! $wantsPublish) {
+        if (! $wantsPublish && ! $wantsInviteOnly) {
             return 'draft';
         }
 
-        return $profile->canPublishWithoutReview() ? 'published' : 'pending_review';
+        if (! $profile->canPublishWithoutReview()) {
+            return 'pending_review';
+        }
+
+        return $wantsInviteOnly ? Event::STATUS_INVITE_ONLY : Event::STATUS_PUBLISHED;
     }
 
-    private function afterSave(Event $event, bool $wantsPublish, bool $created, ?string $previousStatus = null): RedirectResponse
+    private function afterSave(Event $event, bool $wantsLive, bool $created, ?string $previousStatus = null): RedirectResponse
     {
-        if ($wantsPublish && ! in_array($event->status, ['pending_review', 'published'], true)) {
+        if ($wantsLive && ! in_array($event->status, ['pending_review', ...Event::LIVE_STATUSES], true)) {
             $event->update([
-                'status' => $this->resolvePublishStatus($event->organizer ?? $this->organizerProfile(), true),
+                'status' => $this->resolveLiveStatus(
+                    $event->organizer ?? $this->organizerProfile(),
+                    $event->status !== Event::STATUS_INVITE_ONLY,
+                    $event->status === Event::STATUS_INVITE_ONLY
+                ),
             ]);
         }
 
         $event = $event->fresh(['ticketTypes', 'organizer']);
         $inviteNote = '';
-        if ($event->status === 'published' && $event->hasPendingInvitations()) {
+        if ($event->allowsInvitations() && $event->hasPendingInvitations()) {
             $flushed = $this->invitations->flushPending($event);
             $event->refresh();
             if ($flushed['created'] > 0) {
@@ -673,7 +683,7 @@ class EventController extends Controller
                 $inviteNote = ' Complimentary invitations are queued — send them from Guests after fixing: '.$flushed['error'];
             }
         } elseif ($event->hasPendingInvitations()) {
-            $inviteNote = ' Complimentary invitations are queued and will send when the event is published.';
+            $inviteNote = ' Complimentary invitations are queued and will send when the event is published or set to invite only.';
         }
 
         $status = $event->status;
@@ -684,6 +694,9 @@ class EventController extends Controller
         $message = match ($status) {
             'draft' => 'Event saved as draft.',
             'pending_review' => 'Event submitted for admin review.',
+            'invite_only' => $event->needsPackagePayment()
+                ? 'Event is invite only. Complete the capacity fee payment to send invitations.'
+                : 'Event is invite only. It is hidden from the public website, and private invitations can be sent.',
             'published' => $event->needsPackagePayment()
                 ? 'Event published. Complete the capacity fee payment to make it publicly bookable.'
                 : 'Event published.',

@@ -112,7 +112,7 @@ class StaffManager
     {
         return Event::query()
             ->when($organizerProfileId, fn ($q) => $q->where('organizer_id', $organizerProfileId))
-            ->whereIn('status', ['published', 'completed', 'pending_review', 'draft'])
+            ->whereIn('status', ['published', 'invite_only', 'completed', 'pending_review', 'draft'])
             ->orderByDesc('event_date')
             ->orderBy('title')
             ->get(['id', 'title', 'venue', 'event_date', 'status', 'is_private', 'organizer_id']);

@@ -200,6 +200,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('/events', [AdminEventController::class, 'index'])->name('events.index');
         Route::post('/events/{event}/approve', [AdminEventController::class, 'approve'])->name('events.approve');
+        Route::post('/events/{event}/approve-invite-only', [AdminEventController::class, 'approveInviteOnly'])->name('events.approve-invite-only');
         Route::post('/events/{event}/reject', [AdminEventController::class, 'reject'])->name('events.reject');
         Route::post('/events/{event}/feature', [AdminEventController::class, 'toggleFeatured'])->name('events.feature');
         Route::post('/events/{event}/status', [AdminEventController::class, 'updateStatus'])->name('events.status');

@@ -49,7 +49,7 @@
             <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-1.5">
                 Approved — pay ${{ number_format($event->freeEventChargeAmount(), 2) }}
                 ({{ number_format($event->freeEventCapacity()) }} × ${{ number_format($event->freeEventFeePerTicket(), 2) }})
-                to go live.
+                {{ $event->status === 'invite_only' ? 'to send invitations.' : 'to go live.' }}
                 <a href="{{ route('organizer.events.pay', $event) }}" class="font-bold underline">Pay now</a>
             </p>
         @endif
@@ -311,7 +311,7 @@
         <p class="text-[11px] text-mute mt-1">Total tickets: <span class="font-bold text-ink" x-text="ticketTotal"></span></p>
     </div>
 
-    @if($event->exists && $event->status === 'published')
+    @if($event->exists && $event->allowsInvitations())
         <div class="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h3 class="text-sm font-bold">Complimentary guests</h3>
@@ -324,7 +324,7 @@
             <button type="button" @click="showInvites = !showInvites" class="w-full flex items-center justify-between gap-3 text-left">
                 <div>
                     <h3 class="text-sm font-bold">Complimentary guests <span class="font-semibold text-mute">(optional)</span></h3>
-                    <p class="text-[11px] text-mute">Private invites send after publish. Each seat is deducted from your total ticket capacity.</p>
+                    <p class="text-[11px] text-mute">Private invites send after publish or invite only. Each seat is deducted from your total ticket capacity.</p>
                 </div>
                 <span class="text-xs font-bold text-brand shrink-0" x-text="showInvites ? 'Hide' : 'Add guests'"></span>
             </button>
@@ -373,6 +373,9 @@
         </div>
         <div class="flex justify-end gap-2">
             <button type="submit" name="action" value="draft" class="px-4 py-2 text-sm font-bold text-mute bg-white border border-slate-200 rounded-xl">Save draft</button>
+            <button type="submit" name="action" value="invite_only" class="px-4 py-2 text-sm font-bold text-brand bg-white border border-brand/30 rounded-xl hover:bg-brand/5">
+                {{ !empty($canPublishWithoutReview) ? 'Invite only' : 'Submit invite only' }}
+            </button>
             <button type="submit" name="action" value="publish" class="px-4 py-2 text-sm font-bold text-white bg-brand rounded-xl hover:bg-brand-dark">
                 {{ !empty($canPublishWithoutReview) ? 'Publish' : 'Submit for review' }}
             </button>
