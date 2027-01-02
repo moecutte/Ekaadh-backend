@@ -103,6 +103,7 @@ Route::middleware(['auth'])->prefix('private-events')->name('private-events.')->
     Route::post('/invitation-preview', [PrivateEventController::class, 'invitationPreview'])->name('invitation-preview');
     Route::post('/', [PrivateEventController::class, 'store'])->name('store');
     Route::get('/{event}', [PrivateEventController::class, 'show'])->name('show');
+    Route::get('/{event}/thumbnail', [PrivateEventController::class, 'thumbnail'])->name('thumbnail');
     Route::get('/{event}/pay', [PrivateEventController::class, 'payForm'])->name('pay');
     Route::get('/{event}/pay/status', [PrivateEventController::class, 'payStatus'])->middleware('throttle:20,1')->name('pay.status');
     Route::post('/{event}/pay', [PrivateEventController::class, 'pay'])->middleware('throttle:checkout')->name('pay.store');

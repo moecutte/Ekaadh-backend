@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $thumb = $event->invitationDesign?->thumbnail_url
+    $thumb = \App\Support\EventDesignThumbnail::url($event) ?: $event->invitationDesign?->thumbnail_url
         ?: $event->invitationDesign?->graphic_url
         ?: $event->cover_image;
     $remaining = $event->ticketTypes->sum(fn ($t) => $t->remaining());

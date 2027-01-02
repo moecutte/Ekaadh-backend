@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $thumb = $event->invitationDesign?->thumbnail_url
+    $thumb = \App\Support\EventDesignThumbnail::url($event) ?: $event->invitationDesign?->thumbnail_url
         ?: $event->invitationDesign?->graphic_url
         ?: $event->cover_image;
     $pct = $capacity > 0 ? min(100, (int) round(($sold / $capacity) * 100)) : 0;

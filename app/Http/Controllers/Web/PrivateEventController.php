@@ -41,6 +41,15 @@ class PrivateEventController extends Controller
         return view('private-events.index', compact('events'));
     }
 
+    public function thumbnail(Event $event): \Illuminate\Http\Response
+    {
+        $this->authorizeOwner($event, $this->customer());
+        $jpeg = \App\Support\EventDesignThumbnail::jpeg($event);
+        abort_if($jpeg === null, 404);
+
+        return response($jpeg, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=604800']);
+    }
+
     public function create(): View
     {
         $this->customer();

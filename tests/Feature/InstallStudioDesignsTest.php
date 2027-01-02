@@ -83,6 +83,16 @@ class InstallStudioDesignsTest extends TestCase
         $this->assertSame($design->slug, $event->ticket_design);
         $response->assertRedirect(route('private-events.pay', $event));
         $this->get(route('private-events.pay', $event))->assertOk();
+
+        $thumb = \App\Support\EventDesignThumbnail::url($event);
+        $this->get(route('private-events.index'))->assertOk()->assertSee($thumb)->assertDontSee(__('ui.no_design_preview'));
+        $image = $this->get($thumb)->assertOk()->assertHeader('Content-Type', 'image/jpeg')->getContent();
+        $this->assertNotFalse(getimagesizefromstring($image));
+        $this->assertSame($image, $this->get($thumb)->getContent());
+        $event->update(['status' => 'published']);
+        $this->get(route('private-events.show', $event))->assertOk()->assertSee($thumb);
+        $this->get(route('private-events.invitations.index', $event))->assertOk()->assertSee($thumb);
+        $this->actingAs(\App\Models\User::factory()->create(['role' => \App\Models\User::ROLE_CUSTOMER]))->get($thumb)->assertForbidden();
     }
 
     public function test_keep_old_leaves_classic_designs_active(): void

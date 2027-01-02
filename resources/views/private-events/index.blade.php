@@ -28,15 +28,20 @@
                 @php
                     $capacity = $event->ticketTypes->sum('quantity_available');
                     $sold = $event->ticketTypes->sum('quantity_sold');
-                    $thumb = $event->invitationDesign?->thumbnail_url
+                    $design = \App\Support\EventDesignThumbnail::url($event);
+                    $thumb = $design ?: $event->invitationDesign?->thumbnail_url
                         ?: $event->invitationDesign?->graphic_url
                         ?: $event->cover_image;
                     $paid = $event->status === 'published';
                     $pct = $capacity > 0 ? min(100, (int) round(($sold / $capacity) * 100)) : 0;
                 @endphp
                 <article class="group bg-white rounded-[1.35rem] border border-slate-100/80 shadow-sm hover:shadow-xl hover:shadow-slate-200/80 hover:-translate-y-0.5 transition-all duration-300 overflow-hidden flex flex-col">
-                    <div class="relative aspect-[3/4] bg-gradient-to-br from-slate-100 to-slate-200 overflow-hidden">
-                        @if($thumb)
+                    <div class="relative aspect-[3/4] bg-gradient-to-br from-slate-100 to-slate-200 overflow-hidden" @if($design) style="aspect-ratio:5/7" @endif>
+                        @if($design)
+                            <img src="{{ $design }}" alt="{{ $event->title }}" loading="lazy" decoding="async"
+                                 class="absolute inset-0 w-full h-full transition-transform duration-500 group-hover:scale-105" style="object-fit:contain"
+                                 onerror="this.remove()">
+                        @elseif($thumb)
                             <img src="{{ $thumb }}" alt="{{ $event->title }}"
                                  class="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105">
                         @else
@@ -45,11 +50,14 @@
                                 <span class="text-xs font-semibold">{{ __('ui.no_design_preview') }}</span>
                             </div>
                         @endif
+                        @unless($design)
                         <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-ink/70 via-ink/25 to-transparent pointer-events-none"></div>
+                        @endunless
                         <span class="absolute top-3 left-3 text-[10px] font-extrabold tracking-wide uppercase px-2.5 py-1 rounded-full border backdrop-blur-md
                             {{ $event->isExpired() ? 'bg-slate-800/90 text-white border-white/20' : ($paid ? 'bg-emerald-500/90 text-white border-emerald-400/40' : 'bg-amber-400/95 text-ink border-amber-300/50') }}">
                             {{ $event->isExpired() ? __('ui.expired') : ($paid ? __('ui.paid') : __('ui.awaiting_payment')) }}
                         </span>
+                        @unless($design)
                         <div class="absolute bottom-3 left-3 right-3 text-white">
                             <h2 class="font-extrabold text-base leading-snug line-clamp-2 drop-shadow-sm">{{ $event->title }}</h2>
                             <p class="text-[11px] text-white/80 mt-1 font-medium">
@@ -57,9 +65,19 @@
                                 @if($event->event_time) · {{ date('g:i A', strtotime($event->event_time)) }}@endif
                             </p>
                         </div>
+                        @endunless
                     </div>
 
                     <div class="p-4 flex flex-col flex-1 gap-3">
+                        @if($design)
+                            <div>
+                                <h2 class="font-extrabold text-base leading-snug line-clamp-2 text-ink">{{ $event->title }}</h2>
+                                <p class="text-[11px] text-mute mt-1 font-medium">
+                                    {{ $event->event_date?->format('M j, Y') }}
+                                    @if($event->event_time) · {{ date('g:i A', strtotime($event->event_time)) }}@endif
+                                </p>
+                            </div>
+                        @endif
                         <div class="flex items-center gap-1.5 text-mute text-xs min-w-0">
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                             <span class="truncate">{{ $event->venue }}{{ $event->city ? ', '.$event->city : '' }}</span>

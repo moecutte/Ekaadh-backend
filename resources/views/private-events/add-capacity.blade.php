@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $thumb = $event->invitationDesign?->thumbnail_url
+    $thumb = \App\Support\EventDesignThumbnail::url($event) ?: $event->invitationDesign?->thumbnail_url
         ?: $event->invitationDesign?->graphic_url
         ?: $event->cover_image;
     $card = 'rounded-[1.75rem] bg-white border border-slate-100 shadow-[0_18px_40px_-28px_rgba(15,26,46,0.35)] overflow-hidden';
