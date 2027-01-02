@@ -42,6 +42,28 @@ class InstallStudioDesignsTest extends TestCase
         $this->assertCount(15, Storage::disk('local')->files('studio/drafts'));
     }
 
+    public function test_bundled_designs_get_typefaces_and_a_matching_date_and_time(): void
+    {
+        $this->artisan('invitation-designs:install')->assertSuccessful();
+
+        foreach (InvitationDesign::where('blade_key', 'studio')->get() as $design) {
+            $doc = \App\Support\StudioTypography::upgrade(\App\Support\InvitationStudio::release($design->slug));
+            \App\Support\InvitationStudio::validate($doc, true);
+            $this->assertSame($doc, \App\Support\StudioTypography::upgrade($doc));
+            foreach ($doc['pages'] as $layers) {
+                $this->assertContains('time', array_column($layers, 'kind'));
+            }
+
+            $preview = \App\Support\InvitationPreview::make($design, [], ['event_date' => '2027-09-05', 'event_time' => '19:30']);
+            $html = view('invitations.preview-frame', $preview)->render();
+            $this->assertStringContainsString(e(\App\Support\StudioTypography::formatDate('2027-09-05', $doc['date_format'])), $html);
+            $this->assertStringContainsString('7:30 PM', $html);
+            $this->assertStringContainsString('@font-face', $html);
+        }
+
+        $this->assertSame('5 Abriil 2027', \App\Support\StudioTypography::formatDate('2027-04-05', 'long', 'so'));
+    }
+
     public function test_keep_old_leaves_classic_designs_active(): void
     {
         $this->artisan('invitation-designs:install', ['--keep-old' => true])->assertSuccessful();

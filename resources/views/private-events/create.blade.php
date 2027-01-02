@@ -468,13 +468,13 @@ function privateEventForm(cfg) {
                 this.invitationDesignId = null;
                 this.fitPickerTiles();
             });
-            this.$watch('eventDate', () => this.applyBasicsToFieldValues());
-            this.$watch('eventTime', () => this.applyBasicsToFieldValues());
+            this.$watch('eventDate', () => { this.applyBasicsToFieldValues(); this.queuePreview(); this.syncPickerDates(); });
+            this.$watch('eventTime', () => { this.applyBasicsToFieldValues(); this.queuePreview(); this.syncPickerDates(); });
             this.$watch('venue', () => this.applyBasicsToFieldValues());
             this.$watch('fieldValues', () => this.queuePreview(), { deep: true });
             this.$watch('invitationDesignId', () => this.queuePreview());
             this.$watch('step', (step) => {
-                if (step === 1) this.fitPickerTiles();
+                if (step === 1) { this.fitPickerTiles(); this.syncPickerDates(); }
                 if (step === 2 || step === 3) this.refreshPreview();
             });
             this.observePickerTiles();
@@ -502,6 +502,37 @@ function privateEventForm(cfg) {
                     new ResizeObserver(() => apply(tile)).observe(tile);
                 });
             });
+        },
+        // Show the chosen date and time on every design tile in that design's own format.
+        syncPickerDates() {
+            const parts = String(this.eventDate || '').split('-').map(Number);
+            if (parts.length !== 3) return;
+            const [year, month, day] = parts;
+            const weekday = new Date(year, month - 1, day).getDay();
+            const names = @js(\App\Support\StudioTypography::calendar());
+            const pad = (n) => String(n).padStart(2, '0');
+            const tokens = {
+                j: day, d: pad(day), m: pad(month), Y: year,
+                F: names.F[month - 1], M: names.M[month - 1], l: names.l[weekday], D: names.D[weekday],
+                T: this.formatTimeLabel(this.eventTime),
+            };
+            const ctx = document.createElement('canvas').getContext('2d');
+            this.$nextTick(() => document.querySelectorAll('.invite-picker-tile [data-when]').forEach((el) => {
+                let text = el.dataset.when.replace(/[jdmYFMlDT]/g, (t) => tokens[t]);
+                if (el.dataset.upper) text = text.toUpperCase();
+                const [max, boxH, width, height, lead, track, middle] = el.dataset.box.split('|').map(Number);
+                ctx.font = '100px ' + el.style.fontFamily;
+                const perPx = ctx.measureText(text).width / 100 + Math.max(0, text.length - 1) * track;
+                const room = parseFloat(el.style.width) / 100 * width * 0.98;
+                const size = Math.max(8, Math.min(max, boxH / lead, room / perPx));
+                const cqw = (v) => (v * 100 / width) + 'cqw';
+                el.textContent = text;
+                el.style.fontSize = cqw(size);
+                el.style.letterSpacing = cqw(track * size);
+                if (track && el.style.textAlign !== 'left') el.style.paddingLeft = cqw(track * size);
+                el.style.height = (size * lead * 100 / height) + '%';
+                el.style.top = ((middle - size * lead / 2) * 100 / height) + '%';
+            }));
         },
         fitPickerTiles() {
             this.observePickerTiles();

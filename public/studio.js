@@ -2,10 +2,14 @@
 'use strict';
 const $=s=>document.querySelector(s), root=$('#studio'), view=$('#st-view'), dialog=$('#st-dialog');
 const {base,token,legacy,qr}=root.dataset, categories=JSON.parse(root.dataset.categories);
+const type=JSON.parse(root.dataset.type);
+const fontFamily=(font,style)=>type.faces[font]?"'ek-"+type.faces[font][style]+"',"+type.faces[font].generic:({Serif:'Georgia,serif',Sans:'Arial,sans-serif',Mono:'monospace'}[font]);
+const fontStyle=l=>type.faces[l.font]||l.style==='regular'?'normal':l.style;
+const fontOpts=()=>({...Object.fromEntries(Object.keys(type.faces).map(f=>[f,f])),Serif:'DejaVu Serif',Sans:'DejaVu Sans',Mono:'DejaVu Mono'});
 let items=JSON.parse(root.dataset.items), item={}, doc, page, selected, zoom=1, scale, undo=[], redo=[], dirty=false, snap=true, guides=true, busy=false, toastTimer, previewSeq=0;
 const id=()=>crypto.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>((crypto.getRandomValues(new Uint8Array(1))[0]& (c==='x'?15:3))|(c==='x'?0:8)).toString(16));
-const labels={text:'Text',title:'Event title',couple:'Couple names',date:'Date & time',guest:'Guest name',venue:'Venue',field:'Custom field',photo:'Photo',cover:'Event cover',art:'Artwork',shape:'Shape',qr:'Entry QR',code:'Ticket code',status:'Status',type:'Ticket type'};
-const paths={menu:'M3 4h18v16H3zM9 4v16',full:'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',undo:'M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6',redo:'m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6',text:'M4 7V4h16v3m-8-3v16m-4 0h8',photo:'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M15 8h1',guest:'M4 21v-2a8 6 0 0 1 16 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',date:'M3 5h18v16H3zM7 3v5m10-5v5M3 11h18',shape:'M4 4h16v16H4z',art:'M4 15v5h16v-5M12 16V3M6 9l6-6 6 6',qr:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM15 14v4h6v3',eye:'M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',open:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0'};
+const labels={text:'Text',title:'Event title',couple:'Couple names',date:'Date',time:'Time',guest:'Guest name',venue:'Venue',field:'Custom field',photo:'Photo',cover:'Event cover',art:'Artwork',shape:'Shape',qr:'Entry QR',code:'Ticket code',status:'Status',type:'Ticket type'};
+const paths={menu:'M3 4h18v16H3zM9 4v16',full:'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',undo:'M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6',redo:'m15 5 6 6-6 6m6-6H10a6 6 0 0 0-6 6',text:'M4 7V4h16v3m-8-3v16m-4 0h8',photo:'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M15 8h1',guest:'M4 21v-2a8 6 0 0 1 16 0v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',date:'M3 5h18v16H3zM7 3v5m10-5v5M3 11h18',time:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',shape:'M4 4h16v16H4z',art:'M4 15v5h16v-5M12 16V3M6 9l6-6 6 6',qr:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM15 14v4h6v3',eye:'M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3',open:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0'};
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7" aria-hidden="true"><path d="'+(paths[k]||paths.text)+'"/></svg>';
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const btn=(a,t,c='',extra='')=>`<button type="button" data-do="${a}" class="${c}" ${extra}>${t}</button>`;
@@ -55,9 +59,16 @@ function showPresets(){
   const scale=classic?.32:.36;
   return '<section class="tile stack"><div class="thumb" style="grid-template:100% / 100%"><iframe title="'+esc(t.name)+'" sandbox="" scrolling="no" style="pointer-events:none;border:0;width:420px;height:'+(classic?680:588)+'px;max-width:none;transform:scale('+scale+');transform-origin:center;grid-area:1/1;place-self:center" srcdoc="'+esc(html)+'"></iframe></div><h2>'+esc(t.name)+'</h2><div class="row"><small class="grow">Public ticket</small>'+btn('preset:'+t.index,'Use design','primary')+'</div></section>'
  }
- const example={couple:'Aamina & Hassan',field:t.binding==='Baby name'?'Hodan':'Caasim Maxamed',title:t.name,date:'27 DEC 2027   ·   6:00 PM',venue:'Hodan Hall, Hargeysa',guest:'Hodan Cali'};
- const body=starters.compose(t,1080,1512,false,false).map(l=>{
-  const style='position:absolute;display:flex;align-items:center;justify-content:'+({left:'flex-start',center:'center',right:'flex-end'}[l.align])+';text-align:'+l.align+';left:'+l.x/10.8+'%;top:'+l.y/15.12+'%;width:'+l.w/10.8+'%;height:'+l.h/15.12+'%;color:'+l.color+';font:'+l.style.replace('regular','normal')+' '+l.size/10.8+'cqw/1.05 '+(l.font==='Sans'?'Arial':'Georgia')+';background:'+(l.kind==='shape'?l.color:'none');
+ const theme=type.themes[type.starters[t.index]];
+ const example={couple:'Aamina & Hassan',field:t.binding==='Baby name'?'Hodan':'Caasim Maxamed',title:t.name,date:type.dates[theme[0]].en,time:'6:00 PM',venue:'Hodan Hall, Hargeysa',guest:'Hodan Cali'};
+ const layers=starters.compose(t,1080,1512,false,false);
+ const [d,v,g]=['date','venue','guest'].map(k=>layers.find(l=>l.kind===k));
+ const top=d.y,span=g.y+g.h-top,tm={...d,kind:'time'};layers.push(tm);
+ let at=0;for(const [l,r] of [[d,.27],[tm,.19],[v,.25],[g,.29]]){l.y=top+span*at;l.h=span*r;at+=r}
+ const body=layers.map(l=>{
+ const role={text:'heading',couple:'display',title:'display',field:'display',date:'date',time:'time',venue:'body',guest:'guest'}[l.kind];
+ if(role){const [font,style,tracking,caps]=theme[role],scale=type.scale[font];Object.assign(l,{font,style,tracking,caps,size:Math.min(l.h/1.25,({heading:32,date:44,time:35,body:40,guest:48}[role]||l.size)*scale)});if(t.index===1)l.x=(1080-l.w)/2}
+  const style='position:absolute;display:flex;align-items:center;justify-content:'+({left:'flex-start',center:'center',right:'flex-end'}[l.align])+';text-align:'+l.align+';left:'+l.x/10.8+'%;top:'+l.y/15.12+'%;width:'+l.w/10.8+'%;height:'+l.h/15.12+'%;color:'+l.color+';font:'+fontStyle(l)+' '+l.size/10.8+'cqw/1.15 '+fontFamily(l.font,l.style)+';letter-spacing:'+(l.tracking||0)/100+'em;text-transform:'+(l.caps?'uppercase':'none')+';background:'+(l.kind==='shape'?l.color:'none');
   return '<span style="'+style+'">'+esc(example[l.kind]||l.text)+'</span>'
  }).join('');
  return '<section class="tile stack"><div class="thumb" style="height:315px;background:#f5f4f1"><div style="width:208px;aspect-ratio:5/7;container-type:inline-size;position:relative;box-shadow:0 6px 15px #17204428;background:url(&quot;'+esc(starters.texture(t))+'&quot;) center/100% 100%">'+body+'</div></div><h2>'+esc(t.name)+'</h2><div class="row"><small class="grow">'+esc(t.group)+'</small>'+btn('preset:'+t.index,'Use design','primary')+'</div></section>'
@@ -206,7 +217,8 @@ async function save(action){
  const before=JSON.stringify(doc);busy=true;
  try{
  const result=await api('',{action,id:item.id,revision:item.revision,doc,...(action==='publish'?{reviewed:true}:{})});
- delete result.doc;item=result;items=[item,...items.filter(i=>i.id!==item.id)];dirty=before!==JSON.stringify(doc);
+ if(!doc.typeset&&result.doc.typeset)doc=result.doc;
+ delete result.doc;item=result;items=[item,...items.filter(i=>i.id!==item.id)];dirty=false;if(before!==JSON.stringify(doc)&&JSON.parse(before).typeset)dirty=true;
  history.replaceState(null,'',base+'#'+item.id);
  if($('#st-status'))$('#st-status').textContent=dirty?'Unsaved':item.dirty?'Draft saved':'Published v'+item.version;
  toast(action==='publish'?'Version '+item.version+' published':'Draft saved')
@@ -219,11 +231,13 @@ async function openDesign(key,version=0,copy=false){
  dirty=!!version;history.replaceState(null,'',base+'#'+item.id);start()
 }
 
-const sample={title:'Hargeisa Live',couple:'Amina & Hassan',date:'18 Jul 2027   7:00 PM',venue:'Sahra Hall, Hargeisa',guest:'Hodan Ali',code:'DEMO-ONLY',type:'General Admission',status:'Valid'};
+const sample={title:'Hargeisa Live',couple:'Amina & Hassan',date:'18 Jul 2027   7:00 PM',time:'7:00 PM',venue:'Sahra Hall, Hargeisa',guest:'Hodan Ali',code:'DEMO-ONLY',type:'General Admission',status:'Valid'};
 let demo={...sample},portrait=null;
+const label=k=>k==='date'&&isPublic()?'Date & time':labels[k];
+const demoDate=()=>type.dates[doc.date_format||'long'][lang];
 const txt=l=>l.kind==='text'?l.text:l.kind==='field'?(l.editable?demo[l.key]||l.text:l.text):demo[l.kind];
 function resetDemo(){
- demo={...sample};portrait=doc.mode!=='none'&&Object.values(doc.pages).flat().some(o=>o.kind==='couple')?'demo':null;
+ demo={...sample};if(doc.typeset)demo.date=demoDate();else delete demo.time;portrait=doc.mode!=='none'&&Object.values(doc.pages).flat().some(o=>o.kind==='couple')?'demo':null;
  for(const l of Object.values(doc.pages).flat())if(l.kind==='field'&&l.editable)demo[l.key]=l.text==='Graduate name'?'Caasim Maxamed':l.text
 }
 function start(){
@@ -238,16 +252,16 @@ function editor(){
  <aside class="side inspect" id="props"></aside></div>`;refresh()
 }
 function refresh(){
- const kinds=['text','title','date','venue','guest','shape','art'];
+ const kinds=['text','title','date',...(isPublic()?[]:['time']),'venue','guest','shape','art'];
  if(isPublic())kinds.push('cover');
  if(!isPublic())kinds.push('couple','field');
  if(variant()==='photo')kinds.push('photo');
  if(ticket())kinds.push('qr','code','type','status');
- $('#tools').innerHTML=kinds.map(k=>btn('add:'+k,icon(k)+(k==='art'?'Upload':labels[k]),'',k==='art'?'':'draggable="true"')).join('');
+ $('#tools').innerHTML=kinds.map(k=>btn('add:'+k,icon(k)+(k==='art'?'Upload':label(k)),'',k==='art'?'':'draggable="true"')).join('');
  $('#tabs').innerHTML=(isPublic()?btn('ticket','Public ticket','primary'):btn('invite','Invitation',!ticket()?'primary':'')+btn('ticket','Entry ticket',ticket()?'primary':''))+
  (doc.mode==='optional'?variants().map(v=>btn('variant:'+v,names[v],v===variant()?'primary':'')).join(''):'');
  $('#layers').innerHTML=[...doc.pages[page]].reverse().map(l=>`<div class="layer ${l.id===selected?'on':''}" draggable="true" data-id="${l.id}">
- ⠿ ${btn('select:'+l.id,esc(l.kind==='field'?l.text:labels[l.kind]),'grow')+tool('lock:'+l.id,l.locked?'lock':'open',l.locked?'Unlock':'Lock')+btn('hide:'+l.id,l.hidden?'–':icon('eye'),'quiet','title="Toggle visibility"')}</div>`).join('')||'<p class="note">Drag an element to the canvas or choose a tool.</p>';
+ ⠿ ${btn('select:'+l.id,esc(l.kind==='field'?l.text:label(l.kind)),'grow')+tool('lock:'+l.id,l.locked?'lock':'open',l.locked?'Unlock':'Lock')+btn('hide:'+l.id,l.hidden?'–':icon('eye'),'quiet','title="Toggle visibility"')}</div>`).join('')||'<p class="note">Drag an element to the canvas or choose a tool.</p>';
  $('#st-name').textContent=doc.name;
  $('[data-do=undo]').disabled=!undo.length;$('[data-do=redo]').disabled=!redo.length;
  paint();inspect()
@@ -257,19 +271,21 @@ function inspect(){
  if(!l){
  panel.innerHTML=`<div class="stack"><h2>Canvas</h2>${field('name','Design name',doc.name,'text','maxlength="80"')+field('paper','Background',doc.paper,'color')}
  <div class="grid2">${field('width','Width',doc.width,'number')+field('height','Height',doc.height,'number')}</div>
+ ${doc.typeset?options('date_format','Date format',doc.date_format||'long',Object.fromEntries(Object.entries(type.dates).map(([k,d])=>[k,d.en]))):''}
  ${check('snap','Snap to grid',snap)+check('guides','Safe margins',guides)}
  ${btn('background','Upload background')+btn('sync',ticket()?'Copy from invitation':'Copy to entry ticket','',isPublic()?'disabled':'')}
  <small>Copy replaces the other layout for this photo option. Entry credentials stay on the ticket.</small></div>`;return
  }
  const isText=!['photo','cover','shape','art','qr'].includes(l.kind),photo=l.kind==='photo',art=l.kind==='art',cover=l.kind==='cover',shape=l.kind==='shape',code=l.kind==='qr';
  const num=(k,t)=>field(k,t,l[k],'number');
- panel.innerHTML=`<div class="stack"><div class="row"><h2 class="grow">${labels[l.kind]}</h2>${tool('lock:'+l.id,l.locked?'lock':'open',l.locked?'Unlock':'Lock')}</div>
+ panel.innerHTML=`<div class="stack"><div class="row"><h2 class="grow">${label(l.kind)}</h2>${tool('lock:'+l.id,l.locked?'lock':'open',l.locked?'Unlock':'Lock')}</div>
  <fieldset class="stack" ${l.locked?'disabled':''}><div class="grid2">${num('x','X')+num('y','Y')+num('w','Width')+num('h','Height')}</div>
  <div class="row">${btn('center','Center')+btn('raise','↑')+btn('lower','↓')}</div>
- ${isText?`${['text','field'].includes(l.kind)?field('text',l.kind==='text'?'Text':'Field label',l.text):'<small>Filled automatically from '+labels[l.kind].toLowerCase()+'.</small>'}
- ${options('font','Font',l.font,{Serif:'DejaVu Serif',Sans:'DejaVu Sans',Mono:'DejaVu Mono'})}
+ ${isText?`${['text','field'].includes(l.kind)?field('text',l.kind==='text'?'Text':'Field label',l.text):'<small>Filled automatically from '+label(l.kind).toLowerCase()+'.</small>'}
+ ${options('font','Font',l.font,fontOpts())}
  <div class="grid2">${num('size','Size')+num('min','Minimum')}</div>
  ${options('align','Alignment',l.align,{left:'Left',center:'Center',right:'Right'})+options('style','Style',l.style,{regular:'Regular',bold:'Bold',italic:'Italic'})+check('wrap','Wrap lines',l.wrap)}
+ ${type.faces[l.font]?num('tracking','Letter spacing')+check('caps','Uppercase',l.caps):''}
  <small>Auto fit reduces the font to fit. Preview checks your minimum size.</small>`:''}
  ${isText||shape?field('color','Color',l.color,'color'):''}
  ${photo||art||cover||shape?options('shape','Frame',l.shape,shape?{rectangle:'Rectangle',circle:'Ellipse',frame:'Outline'}:{rectangle:'Rectangle',circle:'Ellipse',arch:'Arch'}):''}
@@ -280,7 +296,7 @@ function inspect(){
  ${code?'<p>Entry only · fixed white margin</p><small>Generated per guest. Position and size are admin-only. The demo code cannot admit anyone.</small>':num('opacity','Opacity %')}
  <div class="sep"></div><strong>Customer permissions</strong>
  ${photo?check('crop','Crop & zoom',l.crop!==false):''}
- ${l.kind==='field'?check('editable','Allow text entry',l.editable)+check('required','Required',l.required):'<small>'+ (photo?'Replace photo · '+doc.mode: ['title','couple','venue','date'].includes(l.kind)?'Customer supplies the event details.':'Content controlled by the system or admin.')+' Position and styling are locked.</small>'}
+ ${l.kind==='field'?check('editable','Allow text entry',l.editable)+check('required','Required',l.required):'<small>'+ (photo?'Replace photo · '+doc.mode: ['title','couple','venue','date','time'].includes(l.kind)?'Customer supplies the event details.':'Content controlled by the system or admin.')+' Position and styling are locked.</small>'}
  <div class="row">${!code&&!photo?btn('clone','Duplicate'):''}${btn('delete','Delete','bad')}</div></fieldset></div>`
 }
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,Math.round(n)));
@@ -289,7 +305,7 @@ function bound(l){
  if(l.kind==='qr')l.h=l.w=clamp(l.w,10,max);
  l.w=clamp(l.w,10,doc.width);l.h=clamp(l.h,10,doc.height);
  l.x=clamp(l.x,0,doc.width-l.w);l.y=clamp(l.y,0,doc.height-l.h);
- l.opacity=clamp(l.opacity,1,100);l.size=clamp(l.size,12,240);l.min=clamp(l.min,10,l.size)
+ l.opacity=clamp(l.opacity,1,100);l.size=clamp(l.size,12,240);l.min=clamp(l.min,10,l.size);if(l.tracking!==undefined)l.tracking=clamp(l.tracking,0,50)
 }
 const measure=document.createElement('canvas').getContext('2d');
 function draw(l){
@@ -302,18 +318,20 @@ function draw(l){
  html=src?`<img draggable="false" style="object-fit:${l.fit};border-radius:${radius}" src="${l.kind==='cover'?src:src==='demo'?root.dataset.demo:base+'/assets/'+src}" alt="">`:`<div style="width:100%;height:100%;border-radius:${radius};background:linear-gradient(145deg,#e8dcbd,#b99659);display:grid;place-content:center;text-align:center;color:#533e20;font-size:${Math.max(10,w/14)}px">◎<br>${l.kind==='cover'?'Event cover':'Customer photo'}</div>`
  }else if(l.kind==='qr'){css+='background:white;z-index:3;padding:'+w*.09+'px';html=`<img src="${qr}" alt="Demo QR">`}
  else{
- const family={Serif:'Georgia,serif',Sans:'Arial,sans-serif',Mono:'monospace'}[l.font];
- const style=l.style==='regular'?'normal':l.style;
+ const family=fontFamily(l.font,l.style),style=fontStyle(l),custom=!!type.faces[l.font];
+ const track=custom?(l.tracking||0)/100:0,lead=type.faces[l.font]?.generic==='cursive'?1.15:1.2;
+ let text=String(txt(l)||'');if(l.caps)text=text.toUpperCase();
+ const width=(s,size)=>measure.measureText(s).width+Math.max(0,s.length-1)*track*size;
  let size=l.size,lines;
  for(;size>=8;size--){
  measure.font=style+' '+size+'px '+family;lines=[''];
- for(const word of String(txt(l)||'').split(/\s+/)){
+ for(const word of text.split(/\s+/)){
  const next=(lines.at(-1)+' '+word).trim();
- if(l.wrap&&lines.at(-1)&&measure.measureText(next).width>l.w)lines.push(word);else lines[lines.length-1]=next
+ if(l.wrap&&lines.at(-1)&&width(next,size)>l.w)lines.push(word);else lines[lines.length-1]=next
  }
- if(lines.length*size*1.2<=l.h&&lines.every(s=>measure.measureText(s).width<=l.w))break
+ if(lines.length*size*lead<=l.h&&lines.every(s=>width(s,size)<=l.w))break
  }
- html=`<div style="overflow:hidden;width:100%;text-align:${l.align};font:${style} ${size*scale}px/1.2 ${family}">${esc(lines.join('\n'))}</div>`;
+ html=`<div style="overflow:${custom?'visible':'hidden'};width:100%;text-align:${l.align};font:${style} ${size*scale}px/${lead} ${family};letter-spacing:${track}em;white-space:pre">${esc(lines.join('\n'))}</div>`;
  if(size<l.min)css+='box-shadow:inset 0 0 0 2px #df4949;'
  }
  return `<div data-object="${l.id}" class="object ${selected===l.id?'selected':''}" style="${css}">${html}</div>`
@@ -334,7 +352,7 @@ function remember(previous=JSON.stringify(doc)){
 }
 function insert(kind,x=doc.width/2,y=doc.height/2,asset=null){
  if(['photo','qr','cover'].includes(kind)&&doc.pages[page].some(l=>l.kind===kind))throw Error('This layout already has a '+labels[kind]+' layer.');
- const l=make(kind,0,0,['shape','photo','art','cover'].includes(kind)?.42:kind==='qr'?.27:.68,kind==='qr'?.27:['shape','photo','art','cover'].includes(kind)?.3:.11,kind==='field'?'Custom label':kind==='text'?'Your text':'',48,{color:doc.paper==='#ffffff'?'#19234a':'#f7e9c6',...(asset?{asset}:{})});
+ const l=make(kind,0,0,['shape','photo','art','cover'].includes(kind)?.42:kind==='qr'?.27:.68,kind==='qr'?.27:['shape','photo','art','cover'].includes(kind)?.3:.11,kind==='field'?'Custom label':kind==='text'?'Your text':'',48,{color:doc.paper==='#ffffff'?'#19234a':'#f7e9c6',...(doc.typeset?{font:'Cormorant Garamond'}:{}),...(asset?{asset}:{})});
  l.x=x-l.w/2;l.y=y-l.h/2;bound(l);remember();doc.pages[page].push(l);selected=l.id;refresh()
 }
 
@@ -385,7 +403,7 @@ view.addEventListener('drop',async e=>{
 });
 function preview(){
  const fields=new Map();
- for(const l of Object.values(doc.pages).flat())if(l.kind==='field'&&l.editable)fields.set(l.key,l.text);else if(Object.hasOwn(sample,l.kind))fields.set(l.kind,labels[l.kind]);
+ for(const l of Object.values(doc.pages).flat())if(l.kind==='field'&&l.editable)fields.set(l.key,l.text);else if(Object.hasOwn(sample,l.kind))fields.set(l.kind,label(l.kind));
  view.innerHTML=`<div class="bar">${btn('editor','← Designer')}<h2 class="grow">Customer preview</h2><small>Demo data</small>${btn('locale',lang==='en'?'English → Somali':'Somali → English')+btn('device',mobile?'Web':'Mobile')+btn('review','Review','primary')}</div>
  <div class="preview"><aside class="side stack"><h3>Sample values</h3>
  ${doc.mode!=='none'?'<label>Demo photo<input id="samplefile" type="file" accept="image/png,image/jpeg,image/webp"></label>'+btn('removePhoto','Remove demo photo'):''}
@@ -456,7 +474,7 @@ async function action(key){
  if(a==='editor'){editor();return}
  if(a==='device'||a==='locale'||a==='pTicket'||a==='pInvite'||a==='reset'||a==='removePhoto'||a==='long'){
  if(a==='device')mobile=!mobile;
- if(a==='locale'){lang=lang==='en'?'so':'en';demo.status=lang==='so'?'Ansax':'Valid';demo.type=lang==='so'?'Gelitaan guud':'General Admission';demo.date=lang==='so'?'18 Luulyo 2027   7:00 PM':sample.date}
+ if(a==='locale'){lang=lang==='en'?'so':'en';demo.status=lang==='so'?'Ansax':'Valid';demo.type=lang==='so'?'Gelitaan guud':'General Admission';demo.date=doc.typeset?demoDate():lang==='so'?'18 Luulyo 2027   7:00 PM':sample.date}
  if(a==='pTicket'||a==='pInvite')previewTicket=a==='pTicket';
  if(a==='reset'){resetDemo();lang='en'}
  if(a==='removePhoto')portrait=null;
@@ -528,7 +546,7 @@ root.addEventListener('change',async e=>{
  for(const obj of Object.values(doc.pages).flat()){
  for(const prop of k==='width'?['x','w']:['y','h'])obj[prop]*=doc[k]/old;bound(obj)
  }
- }else doc[k]=v;
+ }else{doc[k]=v;if(k==='date_format')demo.date=demoDate()}
  refresh()
  }catch(err){error(err)}
 });
@@ -542,6 +560,7 @@ document.addEventListener('keydown',e=>{
 });
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 new ResizeObserver(paint).observe(root);
+document.fonts.addEventListener('loadingdone',()=>{if(!drag)paint()});
 document.body.classList.toggle('st-fold',localStorage.getItem('ekaadh-fold')==='1'||innerWidth<1100);
 const params=new URLSearchParams(location.search);
 const initial=location.hash.slice(1);

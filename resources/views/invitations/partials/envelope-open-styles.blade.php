@@ -59,7 +59,7 @@
         from {opacity:0;translate:0 8%;filter:blur(3px)}
         to {translate:0 0;filter:blur(0)}
     }
-    .inv-env.is-open:not(.is-done) .studio-wrap [data-part]:is([data-part="guest"],[data-part="couple"],[data-part="photo"],[data-part="title"],[data-part="field"],[data-part="date"],[data-part="venue"]) {
+    .inv-env.is-open:not(.is-done) .studio-wrap [data-part]:is([data-part="guest"],[data-part="couple"],[data-part="photo"],[data-part="title"],[data-part="field"],[data-part="date"],[data-part="time"],[data-part="venue"]) {
         animation:ek-bloom calc(var(--speed)*.24) ease-out calc(var(--speed)*.40 + var(--arrival)*.65) backwards
     }
     @keyframes studio-reveal{

@@ -10,14 +10,14 @@ final class InvitationStudio
 {
     public static function catalogSample(array $doc): array
     {
-        $values = ['couple' => 'Amina & Hassan', 'date' => '18 July 2027', 'title' => $doc['audience'] === 'public_event' ? 'Somaliland' : $doc['name'], 'guest' => 'Hodan Ali', 'venue' => 'Hargeisa', 'type' => 'General', 'status' => 'Valid', 'code' => 'EKD-PREVIEW'];
+        $values = ['couple' => 'Amina & Hassan', 'date' => '18 July 2027', 'date_iso' => '2027-07-18', 'time' => '6:00 PM', 'title' => $doc['audience'] === 'public_event' ? 'Somaliland' : $doc['name'], 'guest' => 'Hodan Ali', 'venue' => 'Hargeisa', 'type' => 'General', 'status' => 'Valid', 'code' => 'EKD-PREVIEW'];
         foreach (self::fields($doc) as $f) {
             $values[$f['field_key']] ??= $f['label'];
         }
         return $values;
     }
 
-    public const TYPES = ['text', 'title', 'couple', 'guest', 'date', 'venue', 'code', 'type', 'status', 'photo', 'cover', 'art', 'shape', 'qr', 'field'];
+    public const TYPES = ['text', 'title', 'couple', 'guest', 'date', 'time', 'venue', 'code', 'type', 'status', 'photo', 'cover', 'art', 'shape', 'qr', 'field'];
 
     public const FONTS = ['Serif', 'Sans', 'Mono'];
 
@@ -55,7 +55,9 @@ final class InvitationStudio
     public static function validate(array $doc, bool $publish): array
     {
         $doc = validator(['doc' => $doc], [
-            'doc' => 'required|array:name,audience,category,mode,width,height,paper,pages,tier,starter',
+            'doc' => 'required|array:name,audience,category,mode,width,height,paper,pages,tier,starter,typeset,date_format',
+            'doc.typeset' => 'sometimes|integer|in:1',
+            'doc.date_format' => 'sometimes|in:'.implode(',', array_keys(StudioTypography::DATE_FORMATS)),
             'doc.starter' => 'sometimes|integer|between:0,40',
             'doc.name' => 'required|string|max:80',
             'doc.audience' => 'required|in:public_event,private_invitation',
@@ -67,7 +69,9 @@ final class InvitationStudio
             'doc.paper' => ['required', 'regex:/^#[a-fA-F0-9]{6}$/D'],
             'doc.pages' => 'required|array:plain,photo,plainTicket,photoTicket',
             'doc.pages.*' => 'array|list|max:40',
-            'doc.pages.*.*' => 'array:id,kind,x,y,w,h,text,color,font,size,min,align,style,shape,fit,opacity,locked,hidden,editable,required,asset,wrap,key,crop',
+            'doc.pages.*.*' => 'array:id,kind,x,y,w,h,text,color,font,size,min,align,style,shape,fit,opacity,locked,hidden,editable,required,asset,wrap,key,crop,tracking,caps',
+            'doc.pages.*.*.tracking' => 'sometimes|integer|between:0,50',
+            'doc.pages.*.*.caps' => 'sometimes|boolean',
             'doc.pages.*.*.crop' => 'sometimes|boolean',
             'doc.pages.*.*.id' => 'required|uuid',
             'doc.pages.*.*.kind' => 'required|in:'.implode(',', self::TYPES),
@@ -75,7 +79,7 @@ final class InvitationStudio
             'doc.pages.*.*.text' => 'nullable|string|max:180',
             'doc.pages.*.*.key' => ['nullable', 'regex:/^custom_[a-f0-9]{8}$/D'],
             'doc.pages.*.*.asset' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
-            'doc.pages.*.*.font' => 'required|in:Serif,Sans,Mono',
+            'doc.pages.*.*.font' => 'required|in:'.implode(',', StudioTypography::fonts()),
             'doc.pages.*.*.align' => 'required|in:left,center,right',
             'doc.pages.*.*.style' => 'required|in:regular,bold,italic',
             'doc.pages.*.*.shape' => 'required|in:rectangle,arch,circle,frame',

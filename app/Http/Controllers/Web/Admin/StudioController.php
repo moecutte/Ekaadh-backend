@@ -41,6 +41,7 @@ class StudioController extends Controller
         if ($version) {
             $item['doc'] = Studio::release("studio-$id-v$version");
         }
+        $item['doc'] = \App\Support\StudioTypography::upgrade($item['doc']);
 
         return response()->json($item)->header('Cache-Control', 'no-store');
     }
@@ -184,7 +185,7 @@ class StudioController extends Controller
             if (($old['archived'] ?? false) && $action !== 'restore') {
                 Studio::fail('Restore this draft before editing.');
             }
-            $doc = in_array($action, ['restore', 'archive']) ? $old['doc'] : Studio::validate($input['doc'] ?? [], $publish);
+            $doc = in_array($action, ['restore', 'archive']) ? $old['doc'] : \App\Support\StudioTypography::upgrade(Studio::validate($input['doc'] ?? [], $publish));
             $public = $doc['audience'] === 'public_event';
             if (! $public && ! in_array($action, ['archive', 'restore'])) {
                 $root = Category::privateRoot();

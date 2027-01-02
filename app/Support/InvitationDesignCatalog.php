@@ -167,7 +167,7 @@ final class InvitationDesignCatalog
         $status = $design->is_active ? 'live' : 'inactive';
         $thumb = $design->thumbnail_url;
         if (! $thumb && $studioId) {
-            $thumb = route('admin.invitation-designs.studio.thumbnail', $studioId);
+            $thumb = route('admin.invitation-designs.studio.thumbnail', [$studioId, 'v' => 2]);
         }
 
         return [
@@ -241,7 +241,7 @@ final class InvitationDesignCatalog
             'dirty' => true,
             'is_default' => false,
             'events_count' => 0,
-            'thumb' => route('admin.invitation-designs.studio.thumbnail', $draft['id']),
+            'thumb' => route('admin.invitation-designs.studio.thumbnail', [$draft['id'], 'v' => 2]),
             'card_bg' => '#eee',
             'sort_order' => -1,
             'edit_url' => $archived ? null : route('admin.invitation-designs.studio.index').'#'.$draft['id'],

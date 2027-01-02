@@ -12,6 +12,7 @@ final class StudioRenderer
     {
         $doc = $layout['studio'];
         $page = $layout['variant'].($ticket || $doc['audience'] === 'public_event' ? 'Ticket' : '');
+        [$doc, $values] = self::prepare($doc, $values, $page);
         $canvas = imagecreatetruecolor($doc['width'], $doc['height']);
         imagefill($canvas, 0, 0, hexdec(substr($doc['paper'], 1)));
         $slot = null;
@@ -128,6 +129,22 @@ final class StudioRenderer
         return base64_decode(explode(',', $uri, 2)[1], true);
     }
 
+    private static function prepare(array $doc, array $values, string $page): array
+    {
+        $doc = StudioTypography::upgrade($doc);
+        if (! empty($doc['typeset'])) {
+            if (! empty($values['date_iso'])) {
+                $values['date'] = StudioTypography::formatDate($values['date_iso'], $doc['date_format'] ?? null);
+            }
+            $hasTime = collect($doc['pages'][$page] ?? [])->contains(fn ($l) => $l['kind'] === 'time' && ! $l['hidden']);
+            if (! $hasTime && ! empty($values['time']) && ! empty($values['date_iso'])) {
+                $values['date'] = implode(' · ', array_filter([$values['date'] ?? '', $values['time']]));
+            }
+        }
+
+        return [$doc, $values];
+    }
+
     private static function text($image, array $l, int $x, int $y, int $color, string $value): bool
     {
         if (trim($value) === '') {
@@ -135,42 +152,84 @@ final class StudioRenderer
         }
         $best = self::fit($l, $value);
         if (!$best) return false;
-        [$lines,$widths,$size,$font] = $best;
-        $top = $y + ($l['h'] - count($lines) * $size * 1.2) / 2;
+        [$lines, $widths, $size, $font, $lead, $track, $baseline] = $best;
+        $top = $y + ($l['h'] - count($lines) * $size * $lead) / 2;
         foreach ($lines as $i => $line) {
             $dx = ($l['w'] - $widths[$i]) * match ($l['align']) {
                 'left' => 0,'right' => 1,default => .5
             };
-            imagettftext($image, $size * .75, 0, (int) ($x + $dx), (int) ($top + $size * (.95 + 1.2 * $i)), $color, $font, $line);
+            $base = (int) round($top + $size * ($baseline + $lead * $i));
+            if ($track <= 0) {
+                imagettftext($image, $size * .75, 0, (int) round($x + $dx), $base, $color, $font, $line);
+
+                continue;
+            }
+            $chars = mb_str_split($line);
+            $prefix = '';
+            foreach ($chars as $n => $char) {
+                $offset = $n ? self::advance($font, $size, $prefix) + $n * $track * $size : 0;
+                imagettftext($image, $size * .75, 0, (int) round($x + $dx + $offset), $base, $color, $font, $char);
+                $prefix .= $char;
+            }
         }
 
         return $size >= $l['min'];
     }
 
+    // Advance width measured between two sentinel glyphs, so side bearings are included.
+    private static function advance(string $font, float $size, string $text): float
+    {
+        static $cache = [], $sentinel = [];
+        $key = $font.'|'.$text;
+        if (! isset($cache[$key])) {
+            $box = fn ($s) => imagettfbbox(75, 0, $font, $s)[2];
+            $sentinel[$font] ??= $box('||');
+            $cache[$key] = ($box('|'.$text.'|') - $sentinel[$font]) / 100;
+        }
+
+        return $cache[$key] * $size;
+    }
+
     private static function fit(array $l, string $value): ?array
     {
-        $family = $l['font'] === 'Mono' ? 'SansMono' : $l['font'];
-        $suffix = match ($l['style']) {
-            'bold' => '-Bold','italic' => $family === 'Serif' ? '-Italic' : '-Oblique',default => ''
-        };
-        $font = base_path("vendor/dompdf/dompdf/lib/fonts/DejaVu$family$suffix.ttf");
-        $value = mb_substr(trim($value), 0, 512);
-        $measure = static function ($line, $pt) use ($font) {
-            $box = imagettfbbox($pt, 0, $font, $line);
+        $face = StudioTypography::face($l['font'], $l['style']);
+        if ($face) {
+            $font = StudioTypography::path($face);
+        } else {
+            $family = $l['font'] === 'Mono' ? 'SansMono' : $l['font'];
+            $suffix = match ($l['style']) {
+                'bold' => '-Bold','italic' => $family === 'Serif' ? '-Italic' : '-Oblique',default => ''
+            };
+            $font = base_path("vendor/dompdf/dompdf/lib/fonts/DejaVu$family$suffix.ttf");
+        }
+        $value = trim(preg_replace('/\s+/u', ' ', mb_substr(trim($value), 0, 512)));
+        if (! empty($l['caps'])) {
+            $value = mb_strtoupper($value);
+        }
+        $script = StudioTypography::isScript($l['font']);
+        $track = $face ? ($l['tracking'] ?? 0) / 100 : 0;
+        $lead = $script ? 1.15 : 1.2;
+        $baseline = .95;
+        $room = $l['w'];
+        if ($face) {
+            [$ascent, $descent] = StudioTypography::metrics($face);
+            $baseline = ($lead - $ascent - $descent) / 2 + $ascent;
+            $room = $l['w'] * ($script ? .94 : .98);
+        }
+        $measure = static function ($line, $size) use ($font, $face, $track) {
+            if ($face) {
+                return self::advance($font, $size, $line) + max(0, mb_strlen($line) - 1) * $track * $size;
+            }
+            $box = imagettfbbox($size * .75, 0, $font, $line);
 
             return $box[2] - $box[0];
         };
-        $lo = 8;
-        $hi = $l['size'];
-        $best = null;
-        while ($lo <= $hi) {
-            $size = intdiv($lo + $hi, 2);
-            $pt = $size * .75;
+        $wrap = static function (int $size, float $limit) use ($l, $value, $measure) {
             $lines = [];
             $line = '';
-            foreach (preg_split('/\s+/u', $value) as $word) {
+            foreach (explode(' ', $value) as $word) {
                 $next = trim("$line $word");
-                if ($l['wrap'] && $line !== '' && $measure($next, $pt) > $l['w']) {
+                if ($l['wrap'] && $line !== '' && $measure($next, $size) > $limit) {
                     $lines[] = $line;
                     $line = $word;
                 } else {
@@ -178,15 +237,62 @@ final class StudioRenderer
                 }
             }
             $lines[] = $line;
-            $widths = array_map(fn ($t) => $measure($t, $pt), $lines);
-            if (max($widths) <= $l['w'] && count($lines) * $size * 1.2 <= $l['h']) {
-                $best = [$lines, $widths, $size, $font];
-                $lo = $size + 1;
-            } else {
-                $hi = $size - 1;
+
+            return $lines;
+        };
+        $search = static function (callable $layout) use ($l, $measure, $room, $lead) {
+            $lo = 8;
+            $hi = $l['size'];
+            $best = null;
+            while ($lo <= $hi) {
+                $size = intdiv($lo + $hi, 2);
+                $lines = $layout($size);
+                $widths = array_map(fn ($t) => $measure($t, $size), $lines);
+                if (max($widths) <= $room && count($lines) * $size * $lead <= $l['h']) {
+                    $best = [$lines, $widths, $size];
+                    $lo = $size + 1;
+                } else {
+                    $hi = $size - 1;
+                }
+            }
+
+            return $best;
+        };
+        $best = $search(fn ($size) => $wrap($size, $room));
+        if (! $best) {
+            return null;
+        }
+        if ($face && $l['wrap']) {
+            $names = $l['kind'] === 'couple' ? explode(' & ', $value, 2) : [];
+            if (count($names) === 2) {
+                // Stack the couple's names when there is room for a generous arrangement.
+                $three = $search(fn () => [$names[0], '&', $names[1]]);
+                $two = $search(fn () => [$names[0].' &', $names[1]]);
+                if ($three && $l['align'] === 'center' && $three[2] >= $l['size'] * .8) {
+                    $best = $three;
+                } elseif ($two && count($best[0]) > 1 && $two[2] >= $best[2] * .85) {
+                    $best = $two;
+                }
+            } elseif (count($best[0]) > 1) {
+                // Balance wrapped lines so a single word is not stranded.
+                [$lines, , $size] = $best;
+                $lo = 0.0;
+                $hi = (float) $room;
+                for ($i = 0; $i < 8; $i++) {
+                    $mid = ($lo + $hi) / 2;
+                    $try = $wrap($size, $mid);
+                    if (count($try) <= count($lines)) {
+                        $hi = $mid;
+                        $lines = $try;
+                    } else {
+                        $lo = $mid;
+                    }
+                }
+                $best = [$lines, array_map(fn ($t) => $measure($t, $size), $lines), $size];
             }
         }
-        return $best;
+
+        return [...$best, $font, $lead, $track, $baseline];
     }
 
     public static function values($event, $ticket, string $guest): array
@@ -195,6 +301,8 @@ final class StudioRenderer
             'couple' => implode(' & ', array_filter([$event->couple_name_1, $event->couple_name_2])),
             'guest' => $guest, 'title' => $event->title, 'venue' => $event->venue,
             'date' => trim(($event->event_date?->translatedFormat('d M Y') ?? '').'  '.($event->event_time ? date('g:i A', strtotime($event->event_time)) : '')),
+            'date_iso' => $event->event_date?->format('Y-m-d') ?? '',
+            'time' => StudioTypography::formatTime($event->event_time),
             'code' => $ticket?->ticket_code, 'status' => in_array($ticket?->status, ['valid', 'used', 'cancelled'], true) ? __('ui.'.$ticket->status) : ucfirst((string) $ticket?->status), 'type' => $ticket?->ticket_type_name,
         ] + ($event->invitation_field_values ?? []);
     }
@@ -209,7 +317,16 @@ final class StudioRenderer
     public static function documentPdf(array $layout, array $values, ?string $photo, ?string $qr, bool $ticket, ?string $cover)
     {
         $height = 420 * $layout['studio']['height'] / $layout['studio']['width'];
-        $html = self::html($layout, $values, $photo, $qr, $ticket, $cover, false, true);
+        if (! empty(StudioTypography::upgrade($layout['studio'])['typeset'])) {
+            // Dompdf cannot place these typefaces reliably, so embed the same artwork used for sharing.
+            $image = imagecreatefromstring(self::bytes(self::render($layout, $values, $photo, $qr, $ticket, $cover)['image']));
+            ob_start();
+            imagejpeg($image, null, 93);
+            $jpeg = base64_encode(ob_get_clean());
+            $html = '<img alt="" src="data:image/jpeg;base64,'.$jpeg.'" style="position:absolute;left:0;top:0;width:420pt;height:'.$height.'pt">';
+        } else {
+            $html = self::html($layout, $values, $photo, $qr, $ticket, $cover, false, true);
+        }
 
         return Pdf::loadHTML('<html><head><meta charset="utf-8"><style>@page{margin:0}body{margin:0}</style></head><body>'.$html.'</body></html>')
             ->setPaper([0, 0, 420, $height]);
@@ -222,6 +339,7 @@ final class StudioRenderer
         $doc = $layout['studio'];
         $public = $doc['audience'] === 'public_event';
         $page = $layout['variant'].($ticket || $public ? 'Ticket' : '');
+        [$doc, $values] = self::prepare($doc, $values, $page);
         $width = $doc['width'];
         $height = $doc['height'];
         $scale = 420 / $width;
@@ -233,6 +351,7 @@ final class StudioRenderer
             : '<article data-studio data-layout="'.e($page).'" class="invitation-design-card" style="'.$style.'">';
         $layers = collect($doc['pages'][$page])->reject(fn ($l) => $l['hidden'])->sortBy(fn ($l) => $l['kind']==='qr');
         $step = 0;
+        $faces = [];
         foreach ($layers as $l) {
             $kind = $l['kind'];
             $x = $l['x']; $y = $l['y']; $w = $l['w']; $h = $l['h'];
@@ -272,29 +391,49 @@ final class StudioRenderer
                 };
                 if (!is_scalar($value) || trim((string)$value)==='') continue;
                 $fit = self::fit($l, (string)$value);
-                [$lines,,$size] = $fit ?? [[(string)$value],[],8];
+                [$lines,,$size,,$lead,$track] = $fit ?? [[(string)$value],[],8,null,1.2,0];
+                $face = StudioTypography::face($l['font'], $l['style']);
                 $family = match ($l['font']) {
                     'Mono'=>$print?'DejaVu Sans Mono':'monospace',
                     'Sans'=>$print?'DejaVu Sans':'Arial,sans-serif',
                     default=>$print?'DejaVu Serif':'Georgia,serif',
                 };
                 $align = e($l['align']);
-                $sizeUnit = $print ? ($size*$scale).'pt' : ($size*100/$width).'cqw';
-                $y += max(0,($h-count($lines)*$size*1.2)/2);
-                $h = count($lines)*$size*1.2;
-                $style .= "font-family:$family;font-size:$sizeUnit;line-height:1.2;text-align:$align;color:$color;white-space:nowrap;";
-                if ($l['style']==='bold') $style .= 'font-weight:bold;';
-                if ($l['style']==='italic') $style .= 'font-style:italic;';
+                $em = fn ($v) => $print ? round($v*$scale, 3).'pt' : round($v*100/$width, 4).'cqw';
+                $sizeUnit = $em($size);
+                $y += max(0,($h-count($lines)*$size*$lead)/2);
+                $h = count($lines)*$size*$lead;
+                if ($face) {
+                    $faces[] = $face;
+                    $family = $print ? "'ek-$face'" : "'ek-$face',".StudioTypography::FACES[$l['font']][4];
+                    $style .= "font-weight:normal;font-style:normal;font-synthesis:none;text-transform:none;letter-spacing:".($track ? $em($track*$size) : '0').';';
+                    if (!$print) {
+                        $style .= 'overflow:visible;';
+                        // Trailing letter spacing would otherwise shift centred text.
+                        if ($track && $align !== 'left') $style .= 'padding-left:'.$em($track*$size).';';
+                    }
+                } else {
+                    if ($l['style']==='bold') $style .= 'font-weight:bold;';
+                    if ($l['style']==='italic') $style .= 'font-style:italic;';
+                }
+                $style .= "font-family:$family;font-size:$sizeUnit;line-height:$lead;text-align:$align;color:$color;white-space:nowrap;";
                 if ($print) {
                     // Position each fitted line explicitly. Dompdf applies extra leading to br.
                     $style .= 'overflow:visible;line-height:'.($size*$scale).'pt;';
                     foreach ($lines as $i => $line) {
-                        $top = $unit($y + $size*(1.2*$i - .05), $height);
+                        $top = $unit($y + $size*($lead*$i - .05), $height);
                         $left = $unit($x, $width);
                         $span = $unit($w, $width);
                         $out .= '<div style="'.$style."left:$left;top:$top;width:$span;".'">'.e($line).'</div>';
                     }
                     continue;
+                }
+                if (! empty($doc['typeset']) && in_array($kind, ['date', 'time'], true)) {
+                    [$pattern, $upper] = StudioTypography::DATE_FORMATS[$doc['date_format'] ?? 'long'] ?? StudioTypography::DATE_FORMATS['long'];
+                    $joined = $kind === 'date' && ! $layers->contains('kind', 'time');
+                    $attr = ' data-when="'.e($kind === 'time' ? 'T' : $pattern.($joined ? ' · T' : '')).'"'
+                        .(! empty($l['caps']) || ($kind === 'date' && $upper) ? ' data-upper="1"' : '')
+                        .' data-box="'.$l['size'].'|'.$l['h'].'|'.$width.'|'.$height.'|'.$lead.'|'.$track.'|'.($l['y'] + $l['h'] / 2).'"';
                 }
                 $content = implode('<br>',array_map(fn ($line)=>e($line),$lines));
                 $step++;
@@ -304,7 +443,7 @@ final class StudioRenderer
             $out .= '<'.$tag.' data-part="'.e($kind).'" style="'.$style.'"'.$attr.'>'.($tag==='img'?'':$content.'</div>');
         }
 
-        return $out.($print ? '' : '</article>');
+        return $print ? $out : StudioTypography::css($faces).$out.'</article>';
     }
 
     // Dompdf lacks object-fit. Crop only the photo asset, never the text or the page.
