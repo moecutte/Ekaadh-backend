@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $thumb = \App\Support\EventDesignThumbnail::url($event) ?: $event->invitationDesign?->thumbnail_url
+    $designThumb = \App\Support\EventDesignThumbnail::html($event); $thumb = $designThumb ?: $event->invitationDesign?->thumbnail_url
         ?: $event->invitationDesign?->graphic_url
         ?: $event->cover_image;
     $remaining = $event->ticketTypes->sum(fn ($t) => $t->remaining());
@@ -25,7 +25,7 @@
                 <div class="flex flex-wrap items-start gap-3.5">
                     @if($thumb)
                         <div class="w-14 h-[4.5rem] sm:w-16 sm:h-[5.25rem] rounded-xl overflow-hidden border border-slate-100 shrink-0 bg-slate-100">
-                            <img src="{{ $thumb }}" alt="" class="w-full h-full object-cover">
+                            @if($designThumb)@include('private-events.partials.design-thumbnail', ['markup' => $designThumb])@else<img src="{{ $thumb }}" alt="" class="w-full h-full object-cover">@endif
                         </div>
                     @endif
                     <div class="min-w-0 flex-1">

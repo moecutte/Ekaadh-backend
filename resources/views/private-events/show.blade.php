@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $thumb = \App\Support\EventDesignThumbnail::url($event) ?: $event->invitationDesign?->thumbnail_url
+    $designThumb = \App\Support\EventDesignThumbnail::html($event); $thumb = $designThumb ?: $event->invitationDesign?->thumbnail_url
         ?: $event->invitationDesign?->graphic_url
         ?: $event->cover_image;
     $pct = $capacity > 0 ? min(100, (int) round(($sold / $capacity) * 100)) : 0;
@@ -26,7 +26,7 @@
                     <div class="flex items-start gap-3.5 min-w-0">
                         <div class="w-14 h-[4.5rem] sm:w-16 sm:h-[5.25rem] rounded-xl overflow-hidden border border-slate-100 shrink-0 bg-slate-100">
                             @if($thumb)
-                                <img src="{{ $thumb }}" alt="{{ $event->title }}" class="w-full h-full object-cover">
+                                @if($designThumb)@include('private-events.partials.design-thumbnail', ['markup' => $designThumb])@else<img src="{{ $thumb }}" alt="{{ $event->title }}" class="w-full h-full object-cover">@endif
                             @else
                                 <div class="w-full h-full flex items-center justify-center text-mute text-[10px] font-semibold">{{ __('ui.no_preview') }}</div>
                             @endif
