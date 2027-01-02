@@ -189,6 +189,17 @@ php artisan route:cache
 php artisan view:cache
 ```
 
+### Studio invitation designs
+
+With the `/app/storage/app` volume mounted, run this once in the app container to publish the 15 bundled designs from `database/studio-designs` and deactivate the old classic designs:
+
+```bash
+cd /app
+php artisan invitation-designs:install
+```
+
+Add `--keep-old` to leave the classic designs active. Re-running is safe: designs already installed, including later edits, are left alone.
+
 Local/dev seed accounts (never use these in production):
 
 | Role | Login | Password |

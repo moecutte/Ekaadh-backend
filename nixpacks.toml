@@ -41,6 +41,11 @@ ln -sfn /app/storage/app/public /app/public/storage
 chown -R www-data:www-data /app/storage/app/public 2>/dev/null || true
 chmod -R 775 /app/storage/app/public 2>/dev/null || true
 
+# Studio designs and checkout snapshots live on the private disk.
+mkdir -p /app/storage/app/private/studio
+chown -R www-data:www-data /app/storage/app/private 2>/dev/null || true
+chmod -R 775 /app/storage/app/private 2>/dev/null || true
+
 # Start supervisor
 supervisord -c /etc/supervisord.conf -n
 '''
