@@ -348,9 +348,81 @@
 </div>
 </div>
 <script>
+// Mirrors StudioRenderer::fit so typed text appears without another server render.
+function fitStudioText(el, box, raw) {
+    const doc = el.ownerDocument;
+    let value = Array.from(String(raw).trim()).slice(0, 512).join('').replace(/\s+/g, ' ').trim();
+    if (!value) { el.replaceChildren(); return; }
+    if (box.caps) value = value.toUpperCase();
+    const ctx = doc.measureCtx || (doc.measureCtx = doc.createElement('canvas').getContext('2d'));
+    ctx.font = (el.style.fontStyle || 'normal') + ' ' + (el.style.fontWeight || 'normal') + ' 100px ' + el.style.fontFamily;
+    const cache = new Map();
+    const measure = (line, size) => {
+        if (!cache.has(line)) cache.set(line, ctx.measureText(line).width / 100 + Math.max(0, Array.from(line).length - 1) * box.track);
+        return cache.get(line) * size;
+    };
+    const wrap = (size, limit) => {
+        const lines = [];
+        let line = '';
+        for (const word of value.split(' ')) {
+            const next = (line + ' ' + word).trim();
+            if (box.wrap && line && measure(next, size) > limit) { lines.push(line); line = word; } else line = next;
+        }
+        lines.push(line);
+        return lines;
+    };
+    const search = (layout) => {
+        let lo = 8, hi = box.size, best = null;
+        while (lo <= hi) {
+            const size = Math.floor((lo + hi) / 2);
+            const lines = layout(size);
+            if (lines.every((t) => measure(t, size) <= box.room) && lines.length * size * box.lead <= box.h) {
+                best = { lines, size }; lo = size + 1;
+            } else hi = size - 1;
+        }
+        return best;
+    };
+    let best = search((size) => wrap(size, box.room));
+    let lead = box.lead, track = box.track;
+    if (!best) {
+        best = { lines: [String(raw)], size: 8 }; lead = 1.2; track = 0;
+    } else if (box.face && box.wrap) {
+        const cut = box.couple ? value.indexOf(' & ') : -1;
+        if (cut >= 0) {
+            const a = value.slice(0, cut), b = value.slice(cut + 3);
+            const three = search(() => [a, '&', b]);
+            const two = search(() => [a + ' &', b]);
+            if (three && box.align === 'center' && three.size >= box.size * .8) best = three;
+            else if (two && best.lines.length > 1 && two.size >= best.size * .85) best = two;
+        } else if (best.lines.length > 1) {
+            let lo = 0, hi = box.room;
+            for (let i = 0; i < 8; i++) {
+                const mid = (lo + hi) / 2;
+                const attempt = wrap(best.size, mid);
+                if (attempt.length <= best.lines.length) { hi = mid; best.lines = attempt; } else lo = mid;
+            }
+        }
+    }
+    const cqw = (v) => (v * 100 / box.W) + 'cqw';
+    const pct = (v) => (v * 100 / box.H) + '%';
+    const height = best.lines.length * best.size * lead;
+    el.style.fontSize = cqw(best.size);
+    el.style.lineHeight = lead;
+    el.style.top = pct(box.y + Math.max(0, (box.h - height) / 2));
+    el.style.height = pct(height);
+    if (box.face) {
+        el.style.letterSpacing = track ? cqw(track * best.size) : '0';
+        el.style.paddingLeft = track && box.align !== 'left' ? cqw(track * best.size) : '0';
+    }
+    el.replaceChildren(...best.lines.flatMap((line, i) => i ? [doc.createElement('br'), line] : [line]));
+}
+
 function privateEventForm(cfg) {
     const designs = cfg.designs || {};
     const i18n = cfg.i18n || {};
+    let loadedKey = null; // What the frames currently show, apart from live text.
+    let loadingKey = null;
+    let loadedLive = false;
     return {
         step: 0,
         i18n,
@@ -404,6 +476,7 @@ function privateEventForm(cfg) {
             for (const frame of [this.$refs.themePreview, this.$refs.themePreviewPay]) {
                 if (frame && this.portrait) frame.srcdoc = '';
             }
+            if (this.portrait) { loadedKey = loadingKey = null; ++this.previewSeq; }
             this.processing = false;
             this.photoError = '';
             this.portrait = null;
@@ -470,12 +543,12 @@ function privateEventForm(cfg) {
             });
             this.$watch('eventDate', () => { this.applyBasicsToFieldValues(); this.queuePreview(); this.syncPickerDates(); });
             this.$watch('eventTime', () => { this.applyBasicsToFieldValues(); this.queuePreview(); this.syncPickerDates(); });
-            this.$watch('venue', () => this.applyBasicsToFieldValues());
+            this.$watch('venue', () => { this.applyBasicsToFieldValues(); this.queuePreview(); });
             this.$watch('fieldValues', () => this.queuePreview(), { deep: true });
             this.$watch('invitationDesignId', () => this.queuePreview());
             this.$watch('step', (step) => {
                 if (step === 1) { this.fitPickerTiles(); this.syncPickerDates(); }
-                if (step === 2 || step === 3) this.refreshPreview();
+                if ((step === 2 || step === 3) && !this.reusePreview()) this.refreshPreview();
             });
             this.observePickerTiles();
             window.addEventListener('message', (e) => {
@@ -546,8 +619,72 @@ function privateEventForm(cfg) {
             this.stepError = '';
             this.queuePreview();
         },
+        previewFrames() {
+            return [this.$refs.themePreview, this.$refs.themePreviewPay].filter(Boolean);
+        },
+        previewKey(live) {
+            const fields = {};
+            for (const [key, value] of Object.entries(this.fieldValues || {})) {
+                if (!live || this.serverOwnedField(key)) fields[key] = value;
+            }
+            return JSON.stringify([this.invitationDesignId, this.selectedDesign?.velvet_revision, this.portrait?.src || '',
+                this.eventDate, this.eventTime, live ? '' : this.venue, fields]);
+        },
+        serverOwnedField(key) {
+            const field = (this.selectedDesign?.fields || []).find((f) => f.field_key === key);
+            return !!field && (this.isAutoDateType(field.field_type) || this.isTimeLikeField(field)
+                || ['guest', 'date', 'date_iso', 'time', 'code', 'status', 'type', 'couple'].includes(key));
+        },
+        // Same fallbacks as InvitationPreview::make.
+        liveValues() {
+            const values = {};
+            for (const [key, value] of Object.entries(this.fieldValues || {})) values[key] = String(value ?? '').trim();
+            for (const f of this.selectedDesign?.fields || []) {
+                if (!values[f.field_key]) values[f.field_key] = f.default_text || '';
+            }
+            const a = values.couple_name_1 || '', b = values.couple_name_2 || '';
+            const both = a && b ? a + ' & ' + b : '';
+            return {
+                ...values,
+                couple: [a, b].filter((n) => n && n !== '0').join(' & '),
+                title: values.title || both || this.selectedDesign?.name || 'Invitation',
+                venue: values.venue ?? String(this.venue || '').trim(),
+            };
+        },
+        paintLiveText() {
+            if (!loadedLive) return;
+            const values = this.liveValues();
+            if (!values.venue) values.venue = 'Grand Ballroom';
+            for (const frame of this.previewFrames()) {
+                const doc = frame.contentDocument;
+                if (!doc) continue;
+                doc.querySelectorAll('[data-live]').forEach((el) => {
+                    const box = el.liveBox || (el.liveBox = JSON.parse(el.dataset.live));
+                    if (this.serverOwnedField(box.key)) return;
+                    const next = values[box.key] ?? '';
+                    if (next === box.value) return;
+                    box.value = next;
+                    fitStudioText(el, box, next);
+                    if (doc.fonts && doc.fonts.status === 'loading') {
+                        doc.fonts.ready.then(() => fitStudioText(el, box, box.value));
+                    }
+                });
+            }
+        },
+        reusePreview() {
+            if (loadingKey !== null && loadingKey === this.previewKey(false)) return true;
+            if (loadedKey === null || loadedKey !== this.previewKey(loadedLive)) return false;
+            clearTimeout(this.previewTimer);
+            if (loadingKey !== null) { loadingKey = null; ++this.previewSeq; }
+            this.previewError = '';
+            this.previewReady = true;
+            this.paintLiveText();
+            return true;
+        },
         queuePreview() {
+            if (this.reusePreview()) return;
             ++this.previewSeq;
+            loadingKey = null;
             this.previewReady = false;
             clearTimeout(this.previewTimer);
             this.previewTimer = setTimeout(() => this.refreshPreview(), 280);
@@ -556,6 +693,9 @@ function privateEventForm(cfg) {
             if (!this.invitationDesignId || (this.step !== 2 && this.step !== 3) || !this.previewUrl) return;
             clearTimeout(this.previewTimer);
             const seq = ++this.previewSeq;
+            const fullKey = this.previewKey(false), liveKey = this.previewKey(true);
+            loadedKey = null;
+            loadingKey = fullKey;
             this.previewReady = false;
             this.previewError = '';
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -575,6 +715,7 @@ function privateEventForm(cfg) {
                         event_date: this.eventDate,
                         event_time: this.eventTime,
                         venue: this.venue,
+                        live: true,
                     }),
                 });
                 if (!res.ok || res.redirected) throw Error();
@@ -589,11 +730,17 @@ function privateEventForm(cfg) {
                     if (html.includes(marker) !== !!this.portrait) throw Error();
                     if (this.portrait) html = html.replace(marker, 'src="' + this.portrait.src + '"');
                 }
-                const frames = [this.$refs.themePreview, this.$refs.themePreviewPay].filter(Boolean);
-                frames.forEach((frame) => { frame.srcdoc = html; });
+                loadedLive = html.includes('<article data-studio');
+                loadedKey = loadedLive ? liveKey : fullKey;
+                this.previewFrames().forEach((frame) => {
+                    frame.onload = () => this.paintLiveText();
+                    frame.srcdoc = html;
+                });
                 this.previewReady = true;
             } catch {
                 if (seq === this.previewSeq) this.previewError = i18n.retryPreview;
+            } finally {
+                if (seq === this.previewSeq) loadingKey = null;
             }
         },
         seedFieldDefaults() {
@@ -726,6 +873,7 @@ function privateEventForm(cfg) {
         },
         nextStep() {
             if (!this.validateStep(this.step)) return;
+            if (this.step === 2) this.paintLiveText();
             this.step = Math.min(3, this.step + 1);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         },

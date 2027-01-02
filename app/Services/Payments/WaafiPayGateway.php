@@ -376,11 +376,11 @@ class WaafiPayGateway implements PaymentGatewayInterface
         $parsed['raw']['channel'] = 'card';
 
         if ($parsed['status'] === 'failed') {
-            $errorCode = (string) ($parsed['raw']['error_code'] ?? '');
+            
             $state = strtoupper((string) ($parsed['raw']['result'] ?? ''));
-            $notFound = $state === '' || in_array($errorCode, ['1001', '5304', '5001'], true);
+            // Only an explicit final state fails a charge; lookup errors stay open.
 
-            if ($notFound && ! in_array($state, ['DECLINED', 'FAILED', 'CANCELED', 'CANCELLED'], true)) {
+            if (! in_array($state, ['DECLINED', 'FAILED', 'CANCELED', 'CANCELLED'], true)) {
                 $parsed['status'] = 'unknown';
                 $parsed['message'] = __('ui.payment_confirming');
                 $parsed['raw']['result'] = $parsed['raw']['result'] ?: 'NOT_FOUND';
@@ -444,11 +444,11 @@ class WaafiPayGateway implements PaymentGatewayInterface
         $parsed = $this->interpret($json, $reference, 0, '');
         $parsed['raw']['channel'] = 'mwallet';
         if ($parsed['status'] === 'failed') {
-            $errorCode = (string) ($parsed['raw']['error_code'] ?? '');
+            
             $state = strtoupper((string) ($parsed['raw']['result'] ?? ''));
-            $notFound = $state === '' || in_array($errorCode, ['1001', '5304', '5001'], true);
+            // Only an explicit final state fails a charge; lookup errors stay open.
 
-            if ($notFound && ! in_array($state, ['DECLINED', 'FAILED', 'CANCELED', 'CANCELLED'], true)) {
+            if (! in_array($state, ['DECLINED', 'FAILED', 'CANCELED', 'CANCELLED'], true)) {
                 $parsed['status'] = 'unknown';
                 $parsed['message'] = __('ui.payment_confirming');
                 $parsed['raw']['result'] = $parsed['raw']['result'] ?: 'NOT_FOUND';

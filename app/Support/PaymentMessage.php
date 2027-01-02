@@ -124,6 +124,13 @@ class PaymentMessage
     private static function containsAny(string $haystack, array $needles): bool
     {
         foreach ($needles as $needle) {
+            if (ctype_digit($needle)) {
+                if (preg_match('/(?<![A-Z0-9])'.$needle.'(?![A-Z0-9])/', $haystack)) {
+                    return true;
+                }
+
+                continue;
+            }
             if (str_contains($haystack, $needle)) {
                 return true;
             }

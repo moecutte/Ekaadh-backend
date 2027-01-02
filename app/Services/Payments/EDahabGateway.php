@@ -149,6 +149,10 @@ class EDahabGateway implements PaymentGatewayInterface
             );
         }
 
+        if ($fallbackInvoiceId !== null && ! in_array($invoiceStatus, ['unpaid', 'invalid', 'expired', 'cancelled', 'canceled', 'declined', 'failed', 'rejected'], true)) {
+            return $this->result('unknown', $fallbackInvoiceId, __('ui.payment_confirming'), $raw);
+        }
+
         return $this->result('failed', $invoiceId !== '' ? $invoiceId : 'EDAHAB-FAILED', $this->failureMessage($statusCode, $invoiceStatus), $raw);
     }
 

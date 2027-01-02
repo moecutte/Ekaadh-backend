@@ -71,6 +71,15 @@ class PaymentController extends Controller
         ));
     }
 
+    public function resolveDuplicate(\App\Models\AbandonedPaymentAttempt $attempt): \Illuminate\Http\RedirectResponse
+    {
+        if ($attempt->status === 'duplicate') {
+            $attempt->update(['status' => 'resolved']);
+        }
+
+        return back()->with('success', 'Charge marked as resolved.');
+    }
+
     public function show(Payment $payment): View
     {
         $payment->load([

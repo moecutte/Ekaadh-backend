@@ -5,6 +5,8 @@
 @section('content')
 @include('admin.partials.orders-payments-tabs')
 
+@include('admin.payments.duplicates')
+
 @if($ops['mismatch'] > 0)
     <a href="{{ route('admin.payments.index', ['scope' => 'mismatch']) }}" class="block mb-4 rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700 font-semibold hover:bg-red-100">
         {{ number_format($ops['mismatch']) }} payment{{ $ops['mismatch'] === 1 ? '' : 's' }} do not match the order status. Review mismatches now.

@@ -61,8 +61,28 @@
         <p class="text-[11px] text-mute pt-2">{{ __('ui.order_label', ['number' => $order->order_number]) }}</p>
     </div>
 
-    <form method="POST" action="{{ route('private-events.pay.store', $event) }}" x-ref="payForm" @submit="prepareSubmit" class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
+    @if($waiting)
+    <div x-show="!switching" role="status" class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4 text-sm">
+        <p class="font-bold text-ink">{{ $waiting['switchIn'] !== null ? __('ui.payment_waiting_switch', ['method' => $waiting['method']]) : __('ui.payment_waiting', ['method' => $waiting['method']]) }}</p>
+        @if($waiting['cardUrl'])
+            <a href="{{ $waiting['cardUrl'] }}" class="block text-center w-full py-3 rounded-2xl bg-brand text-white font-extrabold hover:bg-brand-dark">{{ __('ui.payment_continue_card') }}</a>
+        @endif
+        @if($waiting['switchIn'] !== null)
+            <p x-show="switchIn > 0" class="text-mute">{{ __('ui.payment_switch_soon') }} <span class="font-bold" x-text="switchIn + 's'"></span></p>
+            <button type="button" x-show="switchIn === 0" x-cloak @click="switching = true" class="w-full py-3 rounded-2xl bg-brand text-white font-extrabold hover:bg-brand-dark">{{ __('ui.payment_use_another') }}</button>
+        @else
+            <p class="text-mute">{{ __('ui.payment_wait_confirm') }}</p>
+        @endif
+        <button type="button" x-show="!polling" x-cloak @click="checkStatus()" :disabled="checking" class="w-full py-3 rounded-2xl border border-slate-200 font-bold text-ink hover:border-brand/40">{{ __('ui.payment_check_again') }}</button>
+    </div>
+    @endif
+
+    <form method="POST" action="{{ route('private-events.pay.store', $event) }}" x-ref="payForm" @submit="prepareSubmit" @if($waiting) x-show="switching" x-cloak @endif class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
         @csrf
+        @if($waiting)
+            <input type="hidden" name="switch_payment" value="1">
+            <p class="rounded-xl bg-amber-50 border border-amber-100 p-4 text-sm font-semibold text-amber-700">{{ __('ui.payment_decline_old', ['method' => $waiting['method']]) }}</p>
+        @endif
         <input type="hidden" name="wallet_pin" :value="walletPin">
         <input type="hidden" name="buyer_phone" :value="chargeFullPhone">
         <input type="hidden" name="payment_method" :value="payment">
@@ -184,6 +204,9 @@
             </label>
         @endif
         <button type="submit" class="w-full py-3.5 rounded-2xl bg-brand text-white font-extrabold text-sm hover:bg-brand-dark">{{ __('ui.pay_amount', ['amount' => number_format($order->total_amount, 2)]) }}</button>
+        @if($waiting)
+            <button type="button" @click="switching = false" class="w-full text-sm font-bold text-mute hover:text-brand">{{ __('ui.payment_keep_waiting') }}</button>
+        @endif
     </form>
 
     @include('partials.wallet-pin-modal')
@@ -200,6 +223,41 @@ function privatePayPin() {
         pinReady: false,
         chargePhoneLocal: @json($chargePhoneLocal),
         phoneError: @json($errors->first('buyer_phone') ?: ''),
+        waiting: @json($waiting),
+        switching: @json($waiting && $errors->any() && $waiting['switchIn'] === 0),
+        switchIn: @json($waiting['switchIn'] ?? null),
+        polling: false,
+        checking: false,
+        init() {
+            if (!this.waiting) return;
+            const switchAt = Date.now() + (this.switchIn || 0) * 1000;
+            const stopAt = Date.now() + Math.max(65, (this.switchIn || 0) + 5) * 1000;
+            if (this.switchIn !== null) {
+                setInterval(() => { this.switchIn = Math.max(0, Math.ceil((switchAt - Date.now()) / 1000)); }, 1000);
+            }
+            this.polling = true;
+            const tick = async () => {
+                if (await this.checkStatus()) return;
+                if (Date.now() < stopAt) setTimeout(tick, 5000);
+                else this.polling = false;
+            };
+            setTimeout(tick, 5000);
+        },
+        async checkStatus() {
+            if (this.checking) return false;
+            this.checking = true;
+            try {
+                const res = await fetch({{ Js::from(route('private-events.pay.status', [$event, 'order' => $order->order_number])) }}, { headers: { Accept: 'application/json' } });
+                if (!res.ok) return false;
+                const data = await res.json();
+                if (data.redirect) { window.location.href = data.redirect; return true; }
+            } catch (e) {
+                // A dropped connection is retried on the next check.
+            } finally {
+                this.checking = false;
+            }
+            return false;
+        },
         get chargeFullPhone() {
             const local = String(this.chargePhoneLocal || '').replace(/\D/g, '');
             return local ? '+252' + local : '';

@@ -46,6 +46,11 @@ class ReconcilePaymentsCommand extends Command
             };
         }
 
+        $recovered = $orders->checkAbandonedCharges();
+        if ($recovered > 0) {
+            $this->info("Recovered {$recovered} late payment(s).");
+        }
+
         $this->info("Reconciled {$pending->count()} orders ({$paid} paid, {$failed} failed, {$unchanged} still pending).");
 
         return self::SUCCESS;

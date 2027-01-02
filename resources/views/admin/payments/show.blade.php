@@ -28,6 +28,8 @@
     <span class="text-xs text-mute ml-auto">{{ $payment->created_at?->format('D, M j, Y · g:i A') }} · {{ $payment->created_at?->diffForHumans() }}</span>
 </div>
 
+@include('admin.payments.duplicates', ['orderId' => $payment->order_id])
+
 @if($payment->mismatchesOrder())
     <div class="mb-5 rounded-2xl bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700 font-semibold">
         The wallet charge and the order are not in the same state. Do not confirm tickets until this is reconciled.

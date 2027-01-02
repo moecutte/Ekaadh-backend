@@ -104,6 +104,7 @@ Route::middleware(['auth'])->prefix('private-events')->name('private-events.')->
     Route::post('/', [PrivateEventController::class, 'store'])->name('store');
     Route::get('/{event}', [PrivateEventController::class, 'show'])->name('show');
     Route::get('/{event}/pay', [PrivateEventController::class, 'payForm'])->name('pay');
+    Route::get('/{event}/pay/status', [PrivateEventController::class, 'payStatus'])->middleware('throttle:20,1')->name('pay.status');
     Route::post('/{event}/pay', [PrivateEventController::class, 'pay'])->middleware('throttle:checkout')->name('pay.store');
     Route::get('/{event}/add-tickets', [PrivateEventController::class, 'addCapacityForm'])->name('capacity.create');
     Route::post('/{event}/add-tickets', [PrivateEventController::class, 'addCapacity'])->name('capacity.store');
@@ -256,6 +257,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
         Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
+        Route::post('/payments/duplicates/{attempt}/refunded', [AdminPaymentController::class, 'resolveDuplicate'])->name('payments.duplicates.refunded');
         Route::get('/payments/{payment}', [AdminPaymentController::class, 'show'])->name('payments.show');
 
         Route::get('/revenue', [AdminRevenueReportController::class, 'index'])->name('revenue.index');

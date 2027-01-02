@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\DeliverPaidOrderTickets;
+use App\Models\AbandonedPaymentAttempt;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -20,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
+    public const SWITCH_AFTER_SECONDS = 60;
+
     public function gateway(): PaymentGatewayInterface
     {
         return app(PaymentGatewayInterface::class);
@@ -169,7 +172,10 @@ class OrderService
         });
     }
 
-    public function pay(Order $order, string $paymentMethod, ?string $phone = null, bool $forceFail = false, ?string $walletPin = null): Order
+    /**
+     * @param  bool|null  $switch  Leave a still-pending charge for a new one. Null switches only when the method changed.
+     */
+    public function pay(Order $order, string $paymentMethod, ?string $phone = null, bool $forceFail = false, ?string $walletPin = null, ?bool $switch = null): Order
     {
         if (! self::allowsForceFail()) {
             $forceFail = false;
@@ -179,6 +185,11 @@ class OrderService
             throw ValidationException::withMessages([
                 'payment_method' => ['Choose WaafiPay or eDahab.'],
             ]);
+        }
+
+        // An earlier abandoned charge may have been approved in the meantime.
+        if ($order->status !== 'paid' && ($recovered = $this->recoverAbandoned($order))) {
+            return $this->loadedOrder($recovered);
         }
 
         $prepared = $this->prepareCharge($order, $paymentMethod, $phone);
@@ -196,34 +207,282 @@ class OrderService
 
         $gateway = $this->gatewayFor($paymentMethod);
         if ($prepared['action'] === 'inquire') {
-            $result = $card
-                ? $this->gateway()->inquireHpp($reference, $order->payment?->transaction_id)
-                : $gateway->inquire($reference, $order->payment?->transaction_id);
-            if (in_array($result['status'], ['pending', 'unknown'], true)) {
-                return $this->applyGatewayResult($order, $paymentMethod, $chargePhone, [
-                    'status' => 'pending',
-                    'transaction_id' => $result['transaction_id'] ?: ($order->payment?->transaction_id ?: $reference),
-                    'message' => $result['message'] ?: __('ui.payment_confirming'),
-                    'raw' => is_array($result['raw'] ?? null) ? $result['raw'] : [],
-                ]);
+            // The charge in flight belongs to the method that started it.
+            $original = $this->chargeMethod($order);
+            $originalPhone = $order->payment?->phone_number ?: $order->buyer_phone;
+            $wantsSwitch = $switch ?? $original !== $paymentMethod;
+            $result = $this->inquireCharge($order, $reference);
+
+            if ($result['status'] === 'success') {
+                return $this->applyGatewayResult($order, $original, $originalPhone, $result, $reference);
             }
-        } else {
-            $result = $gateway->initiate(
-                (float) $order->total_amount,
-                $reference,
-                [
-                    'phone' => $chargePhone,
-                    'force_fail' => $forceFail,
-                    'pin' => $walletPin,
-                    'channel' => $card ? 'card' : 'mwallet',
-                    'description' => 'Ekaadh: '.$eventTitle.' '.$order->order_number,
-                    'success_url' => route('payments.waafi.hpp.success'),
-                    'failure_url' => route('payments.waafi.hpp.failure'),
-                ]
-            );
+            if ($result['status'] === 'failed') {
+                $failed = $this->applyGatewayResult($order, $original, $originalPhone, $result, $reference);
+                if (! $wantsSwitch || $failed->status !== 'failed') {
+                    return $failed;
+                }
+            } elseif ($wantsSwitch && $result['status'] === 'pending' && $this->secondsUntilSwitch($order) === 0) {
+                if (! $this->abandonCharge($order, $reference)) {
+                    return $this->loadedOrder($order->fresh());
+                }
+            } else {
+                $waiting = $this->loadedOrder($order->fresh());
+                if ($result['status'] === 'unknown' && $waiting->payment) {
+                    // In memory only, so the caller can explain that the check failed.
+                    $waiting->payment->raw_response = array_merge($waiting->payment->raw_response ?? [], [
+                        'check_failed' => true,
+                        'user_message' => __('ui.payment_check_unavailable'),
+                    ]);
+                }
+
+                return $waiting;
+            }
+
+            $prepared = $this->prepareCharge($order->fresh(), $paymentMethod, $phone);
+            $order = $prepared['order'];
+            if ($prepared['action'] !== 'initiate') {
+                return $this->loadedOrder($order);
+            }
+            $reference = $prepared['reference'];
         }
 
-        return $this->applyGatewayResult($order, $paymentMethod, $chargePhone, $result);
+        $result = $gateway->initiate(
+            (float) $order->total_amount,
+            $reference,
+            [
+                'phone' => $chargePhone,
+                'force_fail' => $forceFail,
+                'pin' => $walletPin,
+                'channel' => $card ? 'card' : 'mwallet',
+                'description' => 'Ekaadh: '.$eventTitle.' '.$order->order_number,
+                'success_url' => route('payments.waafi.hpp.success'),
+                'failure_url' => route('payments.waafi.hpp.failure'),
+            ]
+        );
+
+        return $this->applyGatewayResult($order, $paymentMethod, $chargePhone, $result, $reference);
+    }
+
+    public function hasChargeInFlight(Order $order): bool
+    {
+        $order->loadMissing('payment');
+
+        return $order->status === 'pending' && $order->payment?->status === 'initiated';
+    }
+
+    public function chargeMethod(Order $order): string
+    {
+        $raw = $order->payment?->raw_response ?? [];
+        if (($raw['channel'] ?? '') === 'card') {
+            return 'waafipay_card';
+        }
+
+        return (string) ($order->payment_method ?: ($order->payment?->provider === 'edahab' ? 'edahab' : 'waafipay'));
+    }
+
+    /**
+     * Seconds before the customer may leave this pending charge, or null when that is unsafe.
+     * Only eDahab invoices qualify: they can be looked up later to catch a late approval.
+     */
+    public function secondsUntilSwitch(Order $order): ?int
+    {
+        if (! $this->hasChargeInFlight($order) || $this->chargeMethod($order) !== 'edahab') {
+            return null;
+        }
+        $raw = $order->payment->raw_response ?? [];
+        if (empty($raw['invoice_id']) || ! $this->tracksAbandoned()) {
+            return null;
+        }
+        $since = ! empty($raw['pending_since']) ? \Carbon\Carbon::parse($raw['pending_since']) : $order->payment->updated_at;
+
+        return max(0, self::SWITCH_AFTER_SECONDS - (int) $since->diffInSeconds(now(), true));
+    }
+
+    private function inquireCharge(Order $order, string $reference): array
+    {
+        $method = $this->chargeMethod($order);
+        $id = $order->payment?->transaction_id;
+
+        return $method === 'waafipay_card'
+            ? $this->gateway()->inquireHpp($reference, $id)
+            : $this->gatewayFor($method)->inquire($reference, $id);
+    }
+
+    private function abandonCharge(Order $order, string $reference): bool
+    {
+        return DB::transaction(function () use ($order, $reference) {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $locked->load(['payment', 'items']);
+            if (! $this->hasChargeInFlight($locked) || $this->chargeReference($locked) !== $reference) {
+                return false;
+            }
+            $this->watchCharge($locked);
+            $this->releaseReservedStock($locked);
+            $raw = $locked->payment->raw_response ?? [];
+            $raw['abandoned'] = true;
+            $raw['user_message'] = __('ui.payment_switched');
+            $locked->payment->update(['status' => 'failed', 'raw_response' => $raw]);
+            $locked->update(['status' => 'failed']);
+
+            return true;
+        });
+    }
+
+    private function watchCharge(Order $order): void
+    {
+        $raw = $order->payment?->raw_response ?? [];
+        if ($this->chargeMethod($order) !== 'edahab' || empty($raw['invoice_id']) || ! $this->tracksAbandoned()) {
+            return;
+        }
+        AbandonedPaymentAttempt::firstOrCreate(['reference' => $this->chargeReference($order)], [
+            'order_id' => $order->id,
+            'payment_method' => 'edahab',
+            'provider_reference' => $raw['invoice_id'],
+            'phone_number' => $order->payment->phone_number,
+            'amount' => $order->total_amount,
+        ]);
+    }
+
+    /** @return int number of late approvals found */
+    /** Keeps checkout working if the code is live before its migration has run. */
+    private function tracksAbandoned(): bool
+    {
+        return $this->tracksAbandoned ??= \Illuminate\Support\Facades\Schema::hasTable('abandoned_payment_attempts');
+    }
+
+    private ?bool $tracksAbandoned = null;
+
+    public function checkAbandonedCharges(): int
+    {
+        if (! $this->tracksAbandoned()) {
+            return 0;
+        }
+        AbandonedPaymentAttempt::where('status', 'watching')->where('created_at', '<', now()->subDay())->update(['status' => 'closed']);
+        $found = 0;
+        $attempts = AbandonedPaymentAttempt::with('order')->where('status', 'watching')
+            ->orderBy('checked_at')->limit(50)->get();
+        foreach ($attempts as $attempt) {
+            $found += (int) ($this->checkAbandoned($attempt) !== null);
+        }
+
+        return $found;
+    }
+
+    /** Charges for the same purchase: this order, plus sibling orders of a private event. */
+    private function relatedOrders(Order $order)
+    {
+        $query = Order::query()->whereKey($order->id);
+        if ($order->source === 'organizer_package') {
+            $query = Order::query()->where('event_id', $order->event_id)->where('source', 'organizer_package');
+        }
+        if ($order->source === 'private_event') {
+            $query = Order::query()->where('event_id', $order->event_id)
+                ->where('user_id', $order->user_id)->where('source', 'private_event');
+        }
+
+        return $query;
+    }
+
+    public function recoverAbandoned(Order $order): ?Order
+    {
+        if (! $this->tracksAbandoned()) {
+            return null;
+        }
+        $attempts = AbandonedPaymentAttempt::with('order')->where('status', 'watching')
+            ->whereIn('order_id', $this->relatedOrders($order)->select('id'))->get();
+        foreach ($attempts as $attempt) {
+            if ($paid = $this->checkAbandoned($attempt)) {
+                return $paid;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return Order|null the order this late approval settled */
+    private function checkAbandoned(AbandonedPaymentAttempt $attempt): ?Order
+    {
+        $result = $this->gatewayFor($attempt->payment_method)->inquire($attempt->reference, $attempt->provider_reference);
+        $attempt->update(['checked_at' => now()]);
+        if ($result['status'] === 'failed') {
+            AbandonedPaymentAttempt::whereKey($attempt->id)->where('status', 'watching')->update(['status' => 'closed']);
+        }
+        if ($result['status'] !== 'success') {
+            return null;
+        }
+
+        return $this->settleLateCharge($attempt, $result);
+    }
+
+    private function settleLateCharge(AbandonedPaymentAttempt $attempt, array $result): ?Order
+    {
+        $outcome = DB::transaction(function () use ($attempt, $result) {
+            $orders = $this->relatedOrders($attempt->order)->lockForUpdate()->get();
+            $attempt = AbandonedPaymentAttempt::whereKey($attempt->id)->lockForUpdate()->first();
+            if ($attempt?->status !== 'watching') {
+                return null;
+            }
+            $order = $orders->firstWhere('id', $attempt->order_id)->load(['payment', 'items', 'event']);
+            $others = $orders->where('id', '!=', $order->id);
+            $attempt->transaction_id = $result['transaction_id'] ?? null;
+
+            // A private event's first purchase may have moved to a newer order.
+            $firstPurchase = $order->source === 'organizer_package' || $order->source === 'private_event'
+                && ($order->event?->status === 'draft' || $others->contains(fn ($o) => $o->status === 'paid' && $o->id > $order->id));
+            $busy = $this->hasChargeInFlight($order)
+                || ($firstPurchase && $others->contains(fn ($o) => $o->status === 'paid' || $this->hasChargeInFlight($o)));
+            $usable = ! $busy && in_array($order->status, ['pending', 'failed'], true);
+            if ($usable) {
+                try {
+                    $this->assertAndReserveStock($order);
+                } catch (ValidationException) {
+                    $usable = false;
+                }
+            }
+
+            if (! $usable) {
+                $attempt->update(['status' => 'duplicate']);
+
+                return ['duplicate', $order];
+            }
+
+            $attempt->update(['status' => 'recovered']);
+            $previous = $order->payment?->raw_response ?? [];
+            $order->payment?->update(['raw_response' => [
+                'charge_reference' => $attempt->reference,
+                'attempt' => $previous['attempt'] ?? 1,
+                'stock_reserved' => ! $this->skipsTicketStock($order),
+            ]]);
+            $order->update(['status' => 'pending']);
+            if ($firstPurchase) {
+                Order::whereIn('id', $others->where('status', 'pending')->pluck('id'))->update(['status' => 'failed']);
+            }
+
+            return ['recovered', $this->applyGatewayResult($order, $attempt->payment_method, $attempt->phone_number, $result)];
+        });
+
+        if (! $outcome) {
+            return null;
+        }
+        [$kind, $order] = $outcome;
+        if ($kind === 'recovered') {
+            return $order;
+        }
+        $attempt->refresh();
+        \Illuminate\Support\Facades\Log::warning('Late approval of an abandoned payment needs review', $attempt->only(['order_id', 'reference', 'provider_reference', 'transaction_id']));
+        try {
+            app(PanelNotifier::class)->toAdmins(
+                'Possible double payment',
+                "Order {$order->order_number}: an earlier eDahab charge of \${$attempt->amount} was approved after the customer moved on. Review it for a refund.",
+                'payment_duplicate',
+                $order->payment ? route('admin.payments.show', $order->payment) : route('admin.payments.index'),
+                ['order_number' => $order->order_number],
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return null;
     }
 
     public function reconcile(Order $order): Order
@@ -239,19 +498,13 @@ class OrderService
         }
 
         $reference = $this->chargeReference($order);
-        $method = (string) ($order->payment_method ?: 'waafipay');
-        $raw = is_array($order->payment->raw_response) ? $order->payment->raw_response : [];
-        $card = $method === 'waafipay_card' || ($raw['channel'] ?? '') === 'card';
-
-        $result = $card
-            ? $this->gateway()->inquireHpp($reference, $order->payment->transaction_id)
-            : $this->gatewayFor($method)->inquire($reference, $order->payment->transaction_id);
+        $result = $this->inquireCharge($order, $reference);
 
         if (in_array($result['status'], ['pending', 'unknown'], true)) {
             return $this->loadedOrder($order);
         }
 
-        return $this->applyGatewayResult($order, $method, $order->buyer_phone, $result);
+        return $this->applyGatewayResult($order, $this->chargeMethod($order), $order->payment->phone_number ?: $order->buyer_phone, $result, $reference);
     }
 
     /**
@@ -343,12 +596,24 @@ class OrderService
     /**
      * @param  array{status: string, transaction_id: string, message: string, raw?: array}  $result
      */
-    private function applyGatewayResult(Order $order, string $paymentMethod, ?string $phone, array $result): Order
+    private function applyGatewayResult(Order $order, string $paymentMethod, ?string $phone, array $result, ?string $expectedRef = null): Order
     {
-        return DB::transaction(function () use ($order, $paymentMethod, $phone, $result) {
+        return DB::transaction(function () use ($order, $paymentMethod, $phone, $result, $expectedRef) {
             /** @var Order $order */
             $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $order->loadMissing(['event', 'payment', 'items.ticketType', 'items.tickets']);
+
+            // The customer may have moved on while this answer was in transit.
+            if ($expectedRef !== null && ($expectedRef !== $this->chargeReference($order) || ! empty($order->payment?->raw_response['abandoned']))) {
+                $abandoned = ($result['status'] ?? '') === 'success' && $this->tracksAbandoned()
+                    ? AbandonedPaymentAttempt::with('order')->where('reference', $expectedRef)->where('status', 'watching')->first()
+                    : null;
+                if ($abandoned) {
+                    DB::afterCommit(fn () => $this->settleLateCharge($abandoned, $result));
+                }
+
+                return $this->loadedOrder($order);
+            }
 
             if ($order->status === 'paid') {
                 return $this->loadedOrder($order);
@@ -380,6 +645,9 @@ class OrderService
             $raw['attempt'] = $previous['attempt'] ?? 1;
             $raw['stock_reserved'] = (bool) ($previous['stock_reserved'] ?? false);
             $raw['stock_committed'] = (bool) ($previous['stock_committed'] ?? false);
+            if ($status === 'pending') {
+                $raw['pending_since'] ??= now()->toIso8601String();
+            }
             if (! empty($result['message'])) {
                 $raw['user_message'] = (string) $result['message'];
             }
@@ -461,6 +729,7 @@ class OrderService
                 return $this->loadedOrder($locked);
             }
 
+            $this->watchCharge($locked);
             $this->releaseReservedStock($locked);
             $raw = is_array($locked->payment?->raw_response) ? $locked->payment->raw_response : [];
             $raw['expired_pending'] = true;

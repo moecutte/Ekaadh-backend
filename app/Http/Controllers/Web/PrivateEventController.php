@@ -91,6 +91,7 @@ class PrivateEventController extends Controller
         ]);
 
         return view('invitations.preview-frame', $preview + [
+            'live' => $request->boolean('live'),
             'showQr' => $request->boolean('show_qr', false),
             'withEnvelope' => $request->boolean('envelope', true),
             'autoOpen' => $request->boolean('auto_open', true),
@@ -168,8 +169,23 @@ class PrivateEventController extends Controller
                 ? redirect()->route('private-events.show', $event)
                 : redirect()->route('private-events.index');
 
-            return $target->with('error', 'No pending payment found for this private event.');
+            return $target->with('error', session('error') ?: 'No pending payment found for this private event.');
         }
+
+        $orders = app(OrderService::class);
+        $settled = $orders->recoverAbandoned($order) ?? ($orders->hasChargeInFlight($order) ? $orders->reconcile($order) : $order);
+        if ($settled->status === 'paid') {
+            return $this->paidRedirect($event);
+        }
+        if ($settled->status === 'failed') {
+            return redirect()->route('private-events.pay', $event)->with('error', PaymentMessage::forOrder($settled));
+        }
+        $order = $settled;
+        $waiting = $orders->hasChargeInFlight($order) ? [
+            'method' => $orders->chargeMethod($order) === 'edahab' ? 'eDahab' : 'WaafiPay',
+            'switchIn' => $orders->secondsUntilSwitch($order),
+            'cardUrl' => $orders->cardRedirectUrl($order),
+        ] : null;
 
         $event->load('ticketTypes');
         $invitePreview = null;
@@ -195,6 +211,7 @@ class PrivateEventController extends Controller
             'event' => $event,
             'order' => $order,
             'invitePreview' => $invitePreview,
+            'waiting' => $waiting,
             'allowForceFail' => OrderService::allowsForceFail(),
             'waafiSandbox' => (bool) config('waafipay.sandbox'),
             'waafiTestWallets' => config('waafipay.test_wallets', []),
@@ -202,6 +219,37 @@ class PrivateEventController extends Controller
             'waafiHppEnabled' => (bool) config('waafipay.hpp_enabled'),
             'waafiTestCards' => config('waafipay.test_cards', []),
         ]);
+    }
+
+    public function payStatus(Request $request, Event $event, OrderService $orders): \Illuminate\Http\JsonResponse
+    {
+        $user = $this->customer();
+        $this->authorizeOwner($event, $user);
+        $order = \App\Models\Order::query()->with('payment')
+            ->where('event_id', $event->id)->where('user_id', $user->id)->where('source', 'private_event')
+            ->where('order_number', (string) $request->query('order'))->firstOrFail();
+
+        $order = $orders->recoverAbandoned($order) ?? $orders->reconcile($order);
+
+        if ($order->status === 'paid') {
+            session()->flash('success', 'Payment successful. Send invitations to your guests.');
+
+            return response()->json(['status' => 'paid', 'redirect' => route('private-events.invitations.index', $event)]);
+        }
+        if (! $orders->hasChargeInFlight($order)) {
+            session()->flash('error', PaymentMessage::forOrder($order));
+
+            return response()->json(['status' => 'failed', 'redirect' => route('private-events.pay', $event)]);
+        }
+
+        return response()->json(['status' => 'pending', 'switchIn' => $orders->secondsUntilSwitch($order)]);
+    }
+
+    private function paidRedirect(Event $event): RedirectResponse
+    {
+        return redirect()
+            ->route('private-events.invitations.index', $event)
+            ->with('success', 'Payment successful. Send invitations to your guests.');
     }
 
     public function pay(Request $request, Event $event): RedirectResponse
@@ -215,11 +263,17 @@ class PrivateEventController extends Controller
             'force_fail' => ['sometimes', 'boolean'],
             'wallet_pin' => ['nullable', 'string', 'max:8'],
             'buyer_phone' => ['nullable', 'string', 'max:30'],
+            'switch_payment' => ['sometimes', 'boolean'],
         ]);
 
         $order = $event->status === 'draft'
             ? $this->privateEvents->ensurePendingOrder($event, $user)
             : $this->privateEvents->pendingOrder($event, $user->id);
+
+        if (! $order && $event->status === 'published' && $request->boolean('switch_payment')) {
+            // The earlier payment went through while the customer was choosing another method.
+            return $this->paidRedirect($event);
+        }
 
         if (! $order) {
             return redirect()
@@ -259,7 +313,8 @@ class PrivateEventController extends Controller
                 $data['payment_method'],
                 $chargePhone,
                 OrderService::allowsForceFail() && $request->boolean('force_fail'),
-                $walletPin
+                $walletPin,
+                $request->boolean('switch_payment')
             );
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
@@ -276,9 +331,11 @@ class PrivateEventController extends Controller
         }
 
         if ($order->status === 'pending') {
-            return redirect()
-                ->route('private-events.pay', $event)
-                ->with('success', __('ui.payment_pending_hint'));
+            $back = redirect()->route('private-events.pay', $event);
+
+            return ! empty($order->payment?->raw_response['check_failed'])
+                ? $back->with('error', __('ui.payment_check_unavailable'))
+                : $back;
         }
 
         $order->loadMissing('payment');

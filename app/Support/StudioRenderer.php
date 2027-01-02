@@ -334,7 +334,7 @@ final class StudioRenderer
 
     // One document model. Browser coordinates are fluid, print coordinates use points.
     public static function html(array $layout, array $values, ?string $photo, ?string $qr, bool $ticket,
-        ?string $cover, bool $slot = false, bool $print = false): string
+        ?string $cover, bool $slot = false, bool $print = false, bool $live = false): string
     {
         $doc = $layout['studio'];
         $public = $doc['audience'] === 'public_event';
@@ -389,10 +389,31 @@ final class StudioRenderer
                     'field'=>$l['editable'] ? ($values[$l['key']] ?? '') : $l['text'],
                     default=>$values[$kind] ?? '',
                 };
-                if (!is_scalar($value) || trim((string)$value)==='') continue;
-                $fit = self::fit($l, (string)$value);
-                [$lines,,$size,,$lead,$track] = $fit ?? [[(string)$value],[],8,null,1.2,0];
+                $bind = null;
+                if ($live && ! $print) {
+                    $bind = match ($kind) {
+                        'couple', 'title', 'venue' => $kind,
+                        'field' => $l['editable'] ? (string) $l['key'] : null,
+                        default => null,
+                    };
+                }
+                $empty = !is_scalar($value) || trim((string)$value)==='';
+                if ($empty && $bind === null) continue;
+                $fit = $empty ? null : self::fit($l, (string)$value);
+                [$lines,,$size,,$lead,$track] = $fit ?? [[$empty ? '' : (string)$value],[],8,null,1.2,0];
                 $face = StudioTypography::face($l['font'], $l['style']);
+                $liveAttr = '';
+                if ($bind !== null) {
+                    $script = StudioTypography::isScript($l['font']);
+                    $liveAttr = ' data-live="'.e(json_encode([
+                        'key' => $bind, 'value' => $empty ? '' : (string) $value,
+                        'y' => $y, 'w' => $w, 'h' => $h, 'W' => $width, 'H' => $height,
+                        'size' => $l['size'], 'wrap' => (bool) $l['wrap'], 'caps' => ! empty($l['caps']),
+                        'face' => (bool) $face, 'couple' => $kind === 'couple', 'align' => $l['align'],
+                        'lead' => $script ? 1.15 : 1.2, 'track' => $face ? ($l['tracking'] ?? 0) / 100 : 0,
+                        'room' => $face ? $w * ($script ? .94 : .98) : $w,
+                    ])).'"';
+                }
                 $family = match ($l['font']) {
                     'Mono'=>$print?'DejaVu Sans Mono':'monospace',
                     'Sans'=>$print?'DejaVu Sans':'Arial,sans-serif',
@@ -435,6 +456,7 @@ final class StudioRenderer
                         .(! empty($l['caps']) || ($kind === 'date' && $upper) ? ' data-upper="1"' : '')
                         .' data-box="'.$l['size'].'|'.$l['h'].'|'.$width.'|'.$height.'|'.$lead.'|'.$track.'|'.($l['y'] + $l['h'] / 2).'"';
                 }
+                $attr .= $liveAttr;
                 $content = implode('<br>',array_map(fn ($line)=>e($line),$lines));
                 $step++;
             }

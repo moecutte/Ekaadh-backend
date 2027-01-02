@@ -10,7 +10,7 @@
     }
     $markup = \App\Support\StudioRenderer::html(
         $snapshot['layout'], $values, $snapshot['portrait'] ?? null, $qr ?? null, $entry,
-        \App\Support\StudioPublicPass::coverDataUri($event), !empty($snapshot['slot'])
+        \App\Support\StudioPublicPass::coverDataUri($event), !empty($snapshot['slot']), false, !empty($live)
     );
 @endphp
 {!! $markup !!}
