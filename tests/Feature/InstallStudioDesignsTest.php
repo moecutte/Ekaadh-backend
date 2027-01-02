@@ -64,6 +64,27 @@ class InstallStudioDesignsTest extends TestCase
         $this->assertSame('5 Abriil 2027', \App\Support\StudioTypography::formatDate('2027-04-05', 'long', 'so'));
     }
 
+    public function test_customer_can_start_checkout_with_a_studio_design(): void
+    {
+        $this->artisan('invitation-designs:install')->assertSuccessful();
+        $design = InvitationDesign::where('blade_key', 'studio')
+            ->where('private_event_category_id', $this->old->private_event_category_id)->firstOrFail();
+        $customer = \App\Models\User::factory()->create(['role' => \App\Models\User::ROLE_CUSTOMER]);
+
+        $response = $this->actingAs($customer)->post(route('private-events.store'), [
+            'description' => 'Wedding', 'quantity' => 5, 'event_date' => '2030-07-18', 'event_time' => '19:00',
+            'private_event_category_id' => $design->private_event_category_id,
+            'invitation_design_id' => $design->id, 'ticket_design' => $design->slug,
+            'velvet_revision' => $design->toCatalogArray()['velvet_revision'],
+            'invitation_field_values' => ['couple_name_1' => 'Mohamed', 'couple_name_2' => 'Aamina', 'venue' => 'Hall'],
+        ]);
+
+        $event = \App\Models\Event::where('owner_user_id', $customer->id)->firstOrFail();
+        $this->assertSame($design->slug, $event->ticket_design);
+        $response->assertRedirect(route('private-events.pay', $event));
+        $this->get(route('private-events.pay', $event))->assertOk();
+    }
+
     public function test_keep_old_leaves_classic_designs_active(): void
     {
         $this->artisan('invitation-designs:install', ['--keep-old' => true])->assertSuccessful();
